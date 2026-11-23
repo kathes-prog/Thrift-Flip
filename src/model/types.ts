@@ -12,6 +12,13 @@ export const SCHEMA_VERSION = 1;
 
 export type SourceType = 'original-garment' | 'additional-garment' | 'scrap';
 
+export interface GarmentMeasurements {
+  waistCm: Cm;
+  hipsCm: Cm;
+  fullLengthCm: Cm;
+  frontRiseCm: Cm;
+}
+
 export interface MaterialSource {
   id: string;
   displayName: string;
@@ -28,6 +35,8 @@ export interface MaterialSource {
   isSampleAnalysis: boolean;
   /** Scraps only: the measured size the user typed in. */
   measured?: { widthCm: Cm; lengthCm: Cm };
+  /** User-confirmed pants measurements in centimeters. */
+  measurements?: GarmentMeasurements;
 }
 
 // ---------------------------------------------------------------- pieces

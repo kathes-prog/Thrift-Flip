@@ -5,11 +5,19 @@
  * TODO(skeleton): swap the placeholder rectangles for the Figma Make
  * prototype's piece outlines. Keep each piece's areaCm2 and the 11,856 total.
  */
-import type { FabricPiece, MaterialSource } from '@/model/types';
+import type { FabricPiece, GarmentMeasurements, MaterialSource } from '@/model/types';
 import { rect } from '@/model/units';
 import { colors } from '@/theme/tokens';
 
 export const JEANS_SOURCE_ID = 'src-jeans';
+
+/** Reference garment measurements in cm, chosen so the sample rectangles scale by 1. */
+export const DEFAULT_JEANS_MEASUREMENTS: Readonly<GarmentMeasurements> = Object.freeze({
+  waistCm: 96,
+  hipsCm: 108,
+  fullLengthCm: 100,
+  frontRiseCm: 28,
+});
 
 export const jeansSource: MaterialSource = {
   id: JEANS_SOURCE_ID,
@@ -78,19 +86,45 @@ const specs: PieceSpec[] = [
   },
 ];
 
-export function makeJeansPieces(): FabricPiece[] {
-  return specs.map(({ w, h, ...spec }) => ({
-    ...spec,
-    sourceId: JEANS_SOURCE_ID,
-    originalPieceId: spec.id,
-    polygon: rect(w, h),
-    areaCm2: w * h,
-    color: colors.denimOriginal,
-    position: { x: 0, y: 0 },
-    rotationDeg: 0,
-    flipped: false,
-    status: 'tray',
-  }));
+/** Approximate pants pieces by scaling the sample rectangles from confirmed measurements. */
+export function makeJeansPieces(
+  measurements: Readonly<GarmentMeasurements> = DEFAULT_JEANS_MEASUREMENTS,
+): FabricPiece[] {
+  const baseline = DEFAULT_JEANS_MEASUREMENTS;
+  const waistScale = measurements.waistCm / baseline.waistCm;
+  const hipsScale = measurements.hipsCm / baseline.hipsCm;
+  const lengthScale = measurements.fullLengthCm / baseline.fullLengthCm;
+  const riseScale = measurements.frontRiseCm / baseline.frontRiseCm;
+
+  return specs.map(({ w, h, ...spec }) => {
+    switch (spec.category) {
+      case 'waistband':
+        w *= waistScale;
+        break;
+      case 'front-leg-panel':
+      case 'back-leg-panel':
+        w *= hipsScale;
+        h *= lengthScale;
+        break;
+      case 'back-yoke':
+        // Use front rise as a proxy for the vertical scale of the upper pants.
+        h *= riseScale;
+        break;
+    }
+
+    return {
+      ...spec,
+      sourceId: JEANS_SOURCE_ID,
+      originalPieceId: spec.id,
+      polygon: rect(w, h),
+      areaCm2: w * h,
+      color: colors.denimOriginal,
+      position: { x: 0, y: 0 },
+      rotationDeg: 0,
+      flipped: false,
+      status: 'tray',
+    };
+  });
 }
 
 export const JEANS_TOTAL_CM2 = 11_856;
