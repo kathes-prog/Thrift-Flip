@@ -1,13 +1,18 @@
 /**
  * Owner: P1.
  *
- * Pick a photo with expo-image-picker (launchImageLibraryAsync, images only),
+ * Pick or capture a still photo with expo-image-picker,
  * then copy it under <document>/images/ with its original extension before
  * saving its relative path on the MaterialSource.
  */
 import { uuid } from 'expo';
 import { Directory, File, Paths } from 'expo-file-system';
-import { launchImageLibraryAsync } from 'expo-image-picker';
+import {
+  launchCameraAsync,
+  launchImageLibraryAsync,
+  requestCameraPermissionsAsync,
+  type ImagePickerResult,
+} from 'expo-image-picker';
 
 import { imagePath, IMAGES_DIR } from '@/storage/paths';
 
@@ -20,9 +25,23 @@ export interface PickedPhoto {
 
 /** Null when the user cancels; the current screen and project stay as they were. */
 export async function pickPhoto(): Promise<PickedPhoto | null> {
-  const result = await launchImageLibraryAsync({
-    mediaTypes: ['images'],
-  });
+  return selectedPhoto(await launchImageLibraryAsync({ mediaTypes: ['images'] }));
+}
+
+export class CameraPermissionError extends Error {}
+
+/** Requests camera access only when the user chooses to capture a photo. */
+export async function takePhoto(): Promise<PickedPhoto | null> {
+  const permission = await requestCameraPermissionsAsync();
+  if (!permission.granted) {
+    throw new CameraPermissionError(
+      'Allow camera access for Thrift Flip Studio in Settings, or choose a photo from your library.',
+    );
+  }
+  return selectedPhoto(await launchCameraAsync({ mediaTypes: ['images'] }));
+}
+
+function selectedPhoto(result: ImagePickerResult): PickedPhoto | null {
   if (result.canceled) return null;
 
   const { uri, width, height } = result.assets[0]!;
