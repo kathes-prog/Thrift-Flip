@@ -27,6 +27,7 @@ export type ApplyAction = (project: Project, action: ProjectAction) => Project;
 export function applyProjectAction(project: Project, action: ProjectAction): Project {
   switch (action.type) {
     case 'ADD_GARMENT':
+    case 'UPDATE_GARMENT_MEASUREMENTS':
     case 'ADD_SCRAP':
     case 'SELECT_MODE':
       return handleSourceAction(project, action);

@@ -3,16 +3,21 @@
  * dimensions and areas. Add garment / Add scrap are reachable from here.
  */
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { Screen } from '@/components/Screen';
+import { MeasurementReview } from '@/intake/MeasurementReview';
 import type { FabricPiece, PieceCategory } from '@/model/types';
 import { formatArea } from '@/model/units';
 import { useProject } from '@/state/ProjectContext';
+import { canEditGarmentMeasurements } from '@/state/handlers/sources';
 import { colors, spacing } from '@/theme';
+
+const EDIT_UNAVAILABLE = 'Measurement editing is unavailable after design edits begin.';
 
 function pieceSize(piece: FabricPiece): string {
   const xs = piece.polygon.map(({ x }) => x);
@@ -23,13 +28,39 @@ function pieceSize(piece: FabricPiece): string {
 }
 
 export default function GarmentMap() {
-  const { project } = useProject();
+  const { project, dispatch } = useProject();
+  const [editingSourceId, setEditingSourceId] = useState<string | null>(null);
   const garmentLimitReached = project.sources.some(
     (source) => source.type === 'additional-garment',
   );
 
+  if (editingSourceId !== null) {
+    const source = project.sources.find(({ id }) => id === editingSourceId);
+    return (
+      <Screen key="measurements" title="Edit measurements">
+        {source?.measurements && canEditGarmentMeasurements(source, project.pieces) ? (
+          <MeasurementReview
+            initialMeasurements={source.measurements}
+            confirmLabel="Save measurements"
+            onConfirm={(measurements) => {
+              dispatch({ type: 'UPDATE_GARMENT_MEASUREMENTS', sourceId: source.id, measurements });
+              setEditingSourceId(null);
+            }}
+          />
+        ) : (
+          <AppText color={colors.inkMuted}>{EDIT_UNAVAILABLE}</AppText>
+        )}
+        <Button
+          label="Back to Garment Map"
+          variant="secondary"
+          onPress={() => setEditingSourceId(null)}
+        />
+      </Screen>
+    );
+  }
+
   return (
-    <Screen title="Garment Map">
+    <Screen key="map" title="Garment Map">
       {project.sources.length === 0 ? (
         <AppText color={colors.inkMuted}>
           No garments yet. Load a preset from Dev fixtures to see sample data.
@@ -37,6 +68,8 @@ export default function GarmentMap() {
       ) : null}
       {project.sources.map((source) => {
         const pieces = project.pieces.filter((piece) => piece.sourceId === source.id);
+        const hasMeasurements = source.type === 'original-garment' && !!source.measurements;
+        const canEdit = hasMeasurements && canEditGarmentMeasurements(source, pieces);
         const groups = new Map<PieceCategory, FabricPiece[]>();
         for (const piece of pieces) {
           const group = groups.get(piece.category);
@@ -55,6 +88,17 @@ export default function GarmentMap() {
               {formatArea(pieces.reduce((area, piece) => area + piece.areaCm2, 0))}
               {source.isSampleAnalysis ? ' · Sample analysis' : ''}
             </AppText>
+            {hasMeasurements ? (
+              <>
+                <Button
+                  label="Edit measurements"
+                  variant="secondary"
+                  disabled={!canEdit}
+                  onPress={() => setEditingSourceId(source.id)}
+                />
+                {!canEdit ? <AppText color={colors.inkMuted}>{EDIT_UNAVAILABLE}</AppText> : null}
+              </>
+            ) : null}
             {[...groups].map(([category, group]) => (
               <View key={category} style={styles.group}>
                 <AppText variant="bodyStrong" style={styles.category}>

@@ -1,7 +1,7 @@
 /** Owner: P1. Original pants photo intake and measurement review. */
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Alert, Image, Keyboard, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, Image, StyleSheet } from 'react-native';
 
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
@@ -10,7 +10,7 @@ import { Screen } from '@/components/Screen';
 import { jeansSource, makeJeansPieces } from '@/fixtures/jeans';
 import { makeSecondGarmentPieces, secondGarmentSource } from '@/fixtures/secondGarment';
 import { analyzeGarmentPhotos } from '@/intake/garmentAnalysis';
-import { validateGarmentMeasurements } from '@/intake/garmentMeasurements';
+import { MeasurementReview } from '@/intake/MeasurementReview';
 import {
   CameraPermissionError,
   copyPhotoToDocuments,
@@ -20,17 +20,8 @@ import {
 } from '@/intake/photos';
 import type { GarmentMeasurements } from '@/model/types';
 import { useProject } from '@/state/ProjectContext';
-import { colors, radii, spacing } from '@/theme';
+import { colors, radii } from '@/theme';
 
-const measurementFields = [
-  ['waistCm', 'Waist'],
-  ['hipsCm', 'Hips'],
-  ['fullLengthCm', 'Full length'],
-  ['frontRiseCm', 'Front rise'],
-] as const;
-
-type MeasurementField = keyof GarmentMeasurements;
-type MeasurementDraft = Record<MeasurementField, string>;
 type PhotoSide = 'Front' | 'Back';
 type PhotoMethod = 'camera' | 'library';
 
@@ -39,8 +30,7 @@ export default function NewGarment() {
   const { project, dispatch } = useProject();
   const [photos, setPhotos] = useState<Partial<Record<PhotoSide, PickedPhoto>>>({});
   const [supplementalPhoto, setSupplementalPhoto] = useState<PickedPhoto | null>(null);
-  const [draft, setDraft] = useState<MeasurementDraft | null>(null);
-  const [errors, setErrors] = useState<Partial<MeasurementDraft>>({});
+  const [estimate, setEstimate] = useState<GarmentMeasurements | null>(null);
   const [busy, setBusy] = useState(false);
   const actionInProgress = useRef(false);
   const hasOriginal = project.sources.some((source) => source.type === 'original-garment');
@@ -87,14 +77,7 @@ export default function NewGarment() {
     if (!front || !back) return;
     return runAction(
       async () => {
-        const estimate = await analyzeGarmentPhotos(front, back);
-        setDraft({
-          waistCm: String(estimate.waistCm),
-          hipsCm: String(estimate.hipsCm),
-          fullLengthCm: String(estimate.fullLengthCm),
-          frontRiseCm: String(estimate.frontRiseCm),
-        });
-        setErrors({});
+        setEstimate(await analyzeGarmentPhotos(front, back));
       },
       'Could not analyze the photos',
       'Try analyzing again or replace a photo.',
@@ -112,24 +95,13 @@ export default function NewGarment() {
         dispatch({ type: 'ADD_GARMENT', source, pieces });
         setPhotos({});
         setSupplementalPhoto(null);
-        setDraft(null);
+        setEstimate(null);
         if (from === 'materials') router.back();
         else router.push('/garment-map');
       },
       'Could not save the photo',
       'Try again or choose a different photo.',
     );
-  }
-
-  function confirmMeasurements() {
-    if (!front || !draft || actionInProgress.current) return;
-    Keyboard.dismiss();
-    const result = validateGarmentMeasurements(draft);
-    if (!result.ok) {
-      setErrors(result.errors);
-      return;
-    }
-    return addGarment(front, result.measurements);
   }
 
   if (garmentLimitReached) {
@@ -170,44 +142,22 @@ export default function NewGarment() {
     );
   }
 
-  if (draft) {
+  if (estimate && front) {
     return (
       <Screen title="Review measurements">
         <AppText color={colors.inkMuted}>
           Prototype estimate. Review and correct these measurements before continuing.
         </AppText>
-        <Card>
-          {measurementFields.map(([field, label]) => (
-            <View key={field} style={styles.field}>
-              <AppText variant="label">{label} (cm)</AppText>
-              <TextInput
-                accessibilityLabel={`${label} in centimeters`}
-                keyboardType="decimal-pad"
-                value={draft[field]}
-                editable={!busy}
-                onChangeText={(value) => {
-                  setDraft({ ...draft, [field]: value });
-                  setErrors((current) => ({ ...current, [field]: undefined }));
-                }}
-                style={[styles.input, errors[field] ? styles.invalidInput : null]}
-              />
-              {errors[field] ? (
-                <AppText accessibilityRole="alert" color={colors.danger}>
-                  {errors[field]}
-                </AppText>
-              ) : null}
-            </View>
-          ))}
-        </Card>
-        <Button
-          label={busy ? 'Saving garment…' : 'Confirm measurements'}
-          onPress={confirmMeasurements}
-          disabled={busy}
+        <MeasurementReview
+          initialMeasurements={estimate}
+          confirmLabel={busy ? 'Saving garment…' : 'Confirm measurements'}
+          onConfirm={(measurements) => addGarment(front, measurements)}
+          busy={busy}
         />
         <Button
           label="Edit photos"
           variant="secondary"
-          onPress={() => setDraft(null)}
+          onPress={() => setEstimate(null)}
           disabled={busy}
         />
       </Screen>
@@ -265,15 +215,4 @@ function PhotoPreview({ photo, label }: { photo: PickedPhoto; label: string }) {
 
 const styles = StyleSheet.create({
   preview: { width: '100%', height: 220, borderRadius: radii.md },
-  field: { gap: spacing.xs },
-  input: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.sm,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.sm,
-    color: colors.ink,
-    fontSize: 16,
-  },
-  invalidInput: { borderColor: colors.danger },
 });
