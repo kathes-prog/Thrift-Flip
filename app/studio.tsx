@@ -34,6 +34,7 @@ import { useProject } from '@/state/ProjectContext';
 import { applyProjectAction } from '@/state/reducer';
 import { selectTracker } from '@/state/selectors';
 import { Icon, radii, spacing, type IconName } from '@/theme';
+import { recordCut, recordStitch } from '@/features/cutting-plan/stepLog';
 
 /** The quick-turn buttons in the Rotate row turn the piece this far. */
 const ROTATE_STEP_DEG = 90;
@@ -116,17 +117,19 @@ export default function Studio() {
 
   const cut = (from: Point, to: Point) => {
     if (!selected) return;
+    const fragmentIds = newFragmentIds(selected.originalPieceId);
     const done = attempt(
       {
         type: 'CUT_PIECE',
         pieceId: selected.id,
         from,
         to,
-        fragmentIds: newFragmentIds(selected.originalPieceId),
+        fragmentIds,
       },
       'Draw across the piece, from outside one edge to outside the other.',
     );
     if (done) {
+      recordCut(selected, fragmentIds, from, to);
       setOpenTool(null);
       setSelectedId(null);
     }
@@ -159,6 +162,9 @@ export default function Studio() {
       'Overlap the two pieces where the seam goes, then draw across it.',
     );
     if (done) {
+      const pa = onCanvas.find((p) => p.id === a);
+      const pb = onCanvas.find((p) => p.id === b);
+      if (pa && pb) recordStitch(pa, pb, mergedId);
       setOpenTool(null);
       setSelectedId(mergedId);
     }
@@ -342,7 +348,8 @@ export default function Studio() {
           </StudioCanvas>
         ) : (
           <View style={styles.preview}>
-            <SkirtPreview project={project} />
+            {/* ADD key={pattern?.id} HERE */}
+            <SkirtPreview key={pattern?.id} project={project} />
           </View>
         )}
       </View>
