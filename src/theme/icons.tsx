@@ -16,6 +16,7 @@ export const iconNames = [
   'scrap',
   'move',
   'cut',
+  'uncut',
   'rotate',
   'flip',
   'color',
@@ -27,6 +28,7 @@ export const iconNames = [
   'store',
   'restore',
   'discard',
+  'reset',
   'add',
   'cube',
   'save',
@@ -41,7 +43,14 @@ interface IconProps {
 }
 
 export function Icon({ name, size = 24, color = colors.ink }: IconProps) {
-  const stroke = { stroke: color, strokeWidth: 2, fill: 'none' as const };
+  // Zine look: heavier strokes with square, cut-paper ends.
+  const stroke = {
+    stroke: color,
+    strokeWidth: 2.4,
+    fill: 'none' as const,
+    strokeLinecap: 'square' as const,
+    strokeLinejoin: 'miter' as const,
+  };
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" accessibilityLabel={`${name} icon`}>
       {glyph(name, stroke)}
@@ -49,7 +58,13 @@ export function Icon({ name, size = 24, color = colors.ink }: IconProps) {
   );
 }
 
-type StrokeProps = { stroke: string; strokeWidth: number; fill: 'none' };
+type StrokeProps = {
+  stroke: string;
+  strokeWidth: number;
+  fill: 'none';
+  strokeLinecap: 'square';
+  strokeLinejoin: 'miter';
+};
 
 function glyph(name: IconName, s: StrokeProps) {
   switch (name) {
@@ -78,6 +93,8 @@ function glyph(name: IconName, s: StrokeProps) {
           <Path d="M8 16L19 4M16 16L5 4" {...s} />
         </>
       );
+    case 'uncut':
+      return <Path d="M2 6h6v12H2zM16 6h6v12h-6zM10 9l2 3-2 3M14 9l-2 3 2 3" {...s} />;
     case 'rotate':
       return <Path d="M20 12a8 8 0 1 1-3-6.2M20 4v5h-5" {...s} />;
     case 'flip':
@@ -116,6 +133,8 @@ function glyph(name: IconName, s: StrokeProps) {
       return <Path d="M3 8h18v12H3zM12 17v-6M9 14l3-3 3 3" {...s} />;
     case 'discard':
       return <Path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" {...s} />;
+    case 'reset':
+      return <Path d="M4 4v5h5M4.5 9A8 8 0 1 1 4 13" {...s} />;
     case 'add':
       return <Path d="M12 5v14M5 12h14" {...s} />;
     case 'cube':
