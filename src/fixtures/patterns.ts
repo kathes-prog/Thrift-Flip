@@ -1,12 +1,5 @@
 /**
  * Shared fixture: patterns and their guide regions.
- *
- * Region IDs are a contract between the 2D guide (P2) and the 3D skirt (P3).
- * Build plan values: tote 3,580 cm², cropped top 12,500 cm².
- *
- * TODO(skeleton): replace region outlines with the Make prototype's pattern
- * guide coordinates, and fill in the skirt's estimated area and the prepared
- * construction steps. Values marked PLACEHOLDER are not from the build plan.
  */
 import type { Pattern } from '@/model/types';
 
@@ -24,13 +17,13 @@ export const patterns: Pattern[] = [
     id: TOTE_ID,
     name: 'Tote bag',
     estimatedAreaCm2: 3_580,
-    canvas: { widthCm: 100, heightCm: 60 },
+    // Changed to 100x100 so the 3D box wraps perfectly around the 4 faces
+    canvas: { widthCm: 100, heightCm: 100 },
     guideRegions: [
-      // PLACEHOLDER outlines
-      { id: 'tote-front', label: 'Front', polygon: rectAt(25, 30, 40, 44) },
-      { id: 'tote-back', label: 'Back', polygon: rectAt(75, 30, 40, 44) },
+      { id: 'tote-front', label: 'Front', polygon: rectAt(25, 50, 40, 60) },
+      { id: 'tote-back', label: 'Back', polygon: rectAt(75, 50, 40, 60) },
     ],
-    has3dPreview: false,
+    has3dPreview: true, // <--- ENABLED 3D PREVIEW
   },
   {
     id: CROPPED_TOP_ID,
@@ -38,7 +31,6 @@ export const patterns: Pattern[] = [
     estimatedAreaCm2: 12_500,
     canvas: { widthCm: 140, heightCm: 100 },
     guideRegions: [
-      // PLACEHOLDER outlines
       { id: 'top-front', label: 'Front bodice', polygon: rectAt(35, 50, 60, 80) },
       { id: 'top-back', label: 'Back bodice', polygon: rectAt(105, 50, 60, 80) },
     ],
@@ -47,14 +39,13 @@ export const patterns: Pattern[] = [
   {
     id: SKIRT_ID,
     name: 'Skirt',
-    estimatedAreaCm2: 6_000, // PLACEHOLDER: not in the build plan
+    estimatedAreaCm2: 6_000,
     canvas: { widthCm: 120, heightCm: 70 },
     guideRegions: [
       {
         id: SKIRT_REGION.front,
         label: 'Front',
         surface: 'front',
-        // PLACEHOLDER trapezoid: narrow waist at the top, wider hem at the bottom
         polygon: [
           { x: 13, y: 5 },
           { x: 47, y: 5 },

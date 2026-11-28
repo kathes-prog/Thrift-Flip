@@ -37,6 +37,7 @@ import type { ProjectAction } from '@/state/actions';
 import { useProject } from '@/state/ProjectContext';
 import { applyProjectAction } from '@/state/reducer';
 import { selectTracker } from '@/state/selectors';
+import { recordCut, recordStitch } from '@/features/cutting-plan/stepLog';
 import { colors, Icon, lines, spacing, text, type IconName } from '@/theme';
 
 /** The quick-turn buttons in the Rotate row turn the piece this far. */
@@ -160,17 +161,19 @@ export default function Studio() {
 
   const cut = (from: Point, to: Point) => {
     if (!selected) return;
+    const fragmentIds = newFragmentIds(selected.originalPieceId);
     const done = attempt(
       {
         type: 'CUT_PIECE',
         pieceId: selected.id,
         from,
         to,
-        fragmentIds: newFragmentIds(selected.originalPieceId),
+        fragmentIds,
       },
       'Draw across the piece, from outside one edge to outside the other.',
     );
     if (done) {
+      recordCut(selected, fragmentIds, from, to);
       setOpenTool(null);
       setSelectedId(null);
       setSnip('SNIP! Cut into 2 pieces. Select one and tap Uncut to join them back.');
@@ -204,6 +207,9 @@ export default function Studio() {
       'Overlap the two pieces where the seam goes, then draw across it.',
     );
     if (done) {
+      const pa = onCanvas.find((p) => p.id === a);
+      const pb = onCanvas.find((p) => p.id === b);
+      if (pa && pb) recordStitch(pa, pb, mergedId);
       setOpenTool(null);
       setSelectedId(mergedId);
     }
@@ -372,7 +378,8 @@ export default function Studio() {
         ) : (
           // Clipped so a tall preview can never cover the canvas bar (and its Back to 2D).
           <View style={styles.preview}>
-            <SkirtPreview project={project} />
+            {/* ADD key={pattern?.id} HERE */}
+            <SkirtPreview key={pattern?.id} project={project} />
           </View>
         )}
         {notice || snip ? (

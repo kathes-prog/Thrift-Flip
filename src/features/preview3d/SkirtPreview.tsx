@@ -6,31 +6,85 @@ import * as THREE from 'three';
 import { pieceToDesign } from '@/geometry/transform';
 import type { Project } from '@/model/types';
 
-// Set to false if the screen goes blank, to test without the pieces
 const SHOW_PIECES = true;
 
-const R_TOP = 1.0;
-const R_BOTTOM = 1.8;
-const HEIGHT = 2.5;
-const SURFACE_OFFSET = 0.01;
+// --- SKIRT CONSTANTS ---
+const R_TOP = 1.2;
+const R_BOTTOM = 2.0;
+const SKIRT_HEIGHT = 3.0;
+const SURFACE_OFFSET = 0.02;
 const MAX_EDGE_CM = 4;
 const MAX_DEPTH = 8;
 
-type P = { x: number; y: number };
+// --- TOTE BAG CONSTANTS ---
+const TOTE_WIDTH = 3.0;
+const TOTE_HEIGHT = 3.5;
+const TOTE_DEPTH = 1.2;
 
-// Design space: x 0-100 wraps around the skirt, y 0-100 goes top to hem.
-// x = 25 is the middle of the front, x = 75 is the middle of the back.
-function projectToCone(x: number, y: number, out: number[]) {
-  const theta = ((x - 25) / 100) * Math.PI * 2;
-  const v = Math.min(1, Math.max(0, y / 100));
-  const r = R_TOP + v * (R_BOTTOM - R_TOP) + SURFACE_OFFSET;
-  out.push(r * Math.sin(theta), HEIGHT / 2 - v * HEIGHT, r * Math.cos(theta));
-}
+// --- EXACT GUIDE BOUNDS FROM patterns.ts ---
+// Skirt: Front guide goes from X=13 to X=57, Y=5 to Y=65. Center X is 35.
+const SKIRT_MIN_X = 13;
+const SKIRT_MAX_X = 57;
+const SKIRT_MIN_Y = 5;
+const SKIRT_MAX_Y = 65;
+
+// Tote: Front guide goes X=5 to X=45. Back guide goes X=55 to X=95. Y=20 to Y=80.
+const TOTE_FRONT_MIN_X = 5;
+const TOTE_FRONT_MAX_X = 45;
+const TOTE_BACK_MIN_X = 55;
+const TOTE_BACK_MAX_X = 95;
+const TOTE_MIN_Y = 20;
+const TOTE_MAX_Y = 80;
+
+type P = { x: number; y: number };
+type Ref<T> = { current: T };
 
 const dist = (a: P, b: P) => Math.hypot(a.x - b.x, a.y - b.y);
 const mid = (a: P, b: P): P => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
-// Cut big triangles into small ones so they bend around the cone
+// ---------------------------------------------------------
+// 1. GEOMETRY PROJECTIONS
+// ---------------------------------------------------------
+
+// Skirt projection (Cylinder)
+function projectToCone(x: number, y: number, out: number[]) {
+  // Map X so the center of the skirt guide (X=35) is the front of the 3D cylinder
+  // The canvas is 120cm wide, so we divide by 120 to get the full circle
+  const theta = ((x - 35) / 120) * Math.PI * 2;
+
+  // Map Y directly from the guide bounds (5 to 65) to the height of the skirt (0 to 1)
+  let v = (y - SKIRT_MIN_Y) / (SKIRT_MAX_Y - SKIRT_MIN_Y);
+  v = Math.max(0, Math.min(1, v)); // Clamp to edges
+
+  const r = R_TOP + v * (R_BOTTOM - R_TOP) + SURFACE_OFFSET;
+  out.push(r * Math.sin(theta), SKIRT_HEIGHT / 2 - v * SKIRT_HEIGHT, r * Math.cos(theta));
+}
+
+// Tote Bag projection (Box)
+function projectToBox(x: number, y: number, out: number[]) {
+  // Map Y from the tote guide bounds (20 to 80) to the box height
+  let v = (y - TOTE_MIN_Y) / (TOTE_MAX_Y - TOTE_MIN_Y);
+  v = Math.max(0, Math.min(1, v));
+  const worldY = (0.5 - v) * TOTE_HEIGHT;
+
+  if (x < 50) {
+    // FRONT FACE
+    let u = (x - TOTE_FRONT_MIN_X) / (TOTE_FRONT_MAX_X - TOTE_FRONT_MIN_X);
+    u = Math.max(0, Math.min(1, u));
+    const frontX = (u - 0.5) * TOTE_WIDTH;
+    out.push(frontX, worldY, TOTE_DEPTH / 2 + SURFACE_OFFSET);
+  } else {
+    // BACK FACE (Mirrored so it appears correctly when rotated)
+    let u = (x - TOTE_BACK_MIN_X) / (TOTE_BACK_MAX_X - TOTE_BACK_MIN_X);
+    u = Math.max(0, Math.min(1, u));
+    const backX = (0.5 - u) * TOTE_WIDTH;
+    out.push(backX, worldY, -TOTE_DEPTH / 2 - SURFACE_OFFSET);
+  }
+}
+
+// ---------------------------------------------------------
+// 2. TRIANGULATION & SUBDIVISION
+// ---------------------------------------------------------
 function subdivide(a: P, b: P, c: P, tris: P[][], depth: number) {
   const ab = dist(a, b);
   const bc = dist(b, c);
@@ -56,7 +110,10 @@ function subdivide(a: P, b: P, c: P, tris: P[][], depth: number) {
   }
 }
 
-function buildPieceGeometry(poly: P[]): THREE.BufferGeometry | null {
+function buildPieceGeometry(
+  poly: P[],
+  projectFn: (x: number, y: number, out: number[]) => void,
+): THREE.BufferGeometry | null {
   const pts = poly.filter((p) => isFinite(p.x) && isFinite(p.y));
   if (pts.length > 1) {
     const f = pts[0]!;
@@ -75,7 +132,6 @@ function buildPieceGeometry(poly: P[]): THREE.BufferGeometry | null {
     triIndexes = [];
   }
   if (triIndexes.length === 0) {
-    // fallback: simple fan (fine for rectangles and other convex shapes)
     for (let i = 1; i < pts.length - 1; i++) triIndexes.push([0, i, i + 1]);
   }
 
@@ -90,7 +146,7 @@ function buildPieceGeometry(poly: P[]): THREE.BufferGeometry | null {
 
   const positions: number[] = [];
   for (const t of tris) {
-    for (const p of t) projectToCone(p.x, p.y, positions);
+    for (const p of t) projectFn(p.x, p.y, positions);
   }
 
   const g = new THREE.BufferGeometry();
@@ -98,16 +154,21 @@ function buildPieceGeometry(poly: P[]): THREE.BufferGeometry | null {
   return g;
 }
 
-function PlacedPieces({ project }: { project: Project }) {
+// ---------------------------------------------------------
+// 3. REACT COMPONENTS
+// ---------------------------------------------------------
+function PlacedPieces({ project, isTote }: { project: Project; isTote: boolean }) {
   const items = useMemo(() => {
     const result: { id: string; color: string; geometry: THREE.BufferGeometry }[] = [];
     if (!SHOW_PIECES) return result;
+    const projectFn = isTote ? projectToBox : projectToCone;
+
     for (const piece of project.pieces) {
       if (piece.status !== 'canvas') continue;
       try {
         const poly = pieceToDesign(piece) as P[] | undefined;
         if (!poly) continue;
-        const geometry = buildPieceGeometry(poly);
+        const geometry = buildPieceGeometry(poly, projectFn);
         if (geometry) {
           result.push({ id: piece.id, color: piece.color || '#4d718a', geometry });
         }
@@ -116,7 +177,7 @@ function PlacedPieces({ project }: { project: Project }) {
       }
     }
     return result;
-  }, [project.pieces]);
+  }, [project.pieces, isTote]);
 
   useEffect(() => {
     return () => {
@@ -128,24 +189,49 @@ function PlacedPieces({ project }: { project: Project }) {
     <>
       {items.map((i) => (
         <mesh key={i.id} geometry={i.geometry}>
-          <meshBasicMaterial color={i.color} side={THREE.DoubleSide} />
+          {/* polygonOffset prevents the flickering/layering issues on iOS */}
+          <meshBasicMaterial
+            color={i.color}
+            side={THREE.DoubleSide}
+            polygonOffset
+            polygonOffsetFactor={-1}
+          />
         </mesh>
       ))}
     </>
   );
 }
 
-type Ref<T> = { current: T };
+function SkirtModel() {
+  return (
+    <mesh>
+      <cylinderGeometry args={[R_TOP, R_BOTTOM, SKIRT_HEIGHT, 32, 1, true]} />
+      <meshBasicMaterial color="#c0c5c8" wireframe={true} transparent opacity={0.3} />
+    </mesh>
+  );
+}
 
-function SceneContent({
-  project,
-  isDragging,
-  dragOffset,
-}: {
-  project: Project;
-  isDragging: Ref<boolean>;
-  dragOffset: Ref<number>;
-}) {
+function ToteModel() {
+  return (
+    <group>
+      <mesh>
+        <boxGeometry args={[TOTE_WIDTH, TOTE_HEIGHT, TOTE_DEPTH]} />
+        <meshBasicMaterial color="#c0c5c8" wireframe={true} transparent opacity={0.3} />
+      </mesh>
+      {/* Handles */}
+      <mesh position={[-0.8, TOTE_HEIGHT / 2 + 0.6, 0]} rotation={[0, Math.PI / 2, 0]}>
+        <torusGeometry args={[0.6, 0.06, 16, 32, Math.PI]} />
+        <meshBasicMaterial color="#a0a5a8" />
+      </mesh>
+      <mesh position={[0.8, TOTE_HEIGHT / 2 + 0.6, 0]} rotation={[0, Math.PI / 2, 0]}>
+        <torusGeometry args={[0.6, 0.06, 16, 32, Math.PI]} />
+        <meshBasicMaterial color="#a0a5a8" />
+      </mesh>
+    </group>
+  );
+}
+
+function SceneContent({ project, isDragging, dragOffset, isTote }: any) {
   const groupRef = useRef<THREE.Group>(null);
   const baseRotation = useRef(0);
   const wasDragging = useRef(false);
@@ -169,12 +255,8 @@ function SceneContent({
 
   return (
     <group ref={groupRef}>
-      {/* faint skirt outline */}
-      <mesh>
-        <cylinderGeometry args={[R_TOP, R_BOTTOM, HEIGHT, 32, 1, true]} />
-        <meshBasicMaterial color="#9aa7b4" wireframe />
-      </mesh>
-      <PlacedPieces project={project} />
+      {isTote ? <ToteModel /> : <SkirtModel />}
+      <PlacedPieces project={project} isTote={isTote} />
     </group>
   );
 }
@@ -183,6 +265,8 @@ export function SkirtPreview({ project }: { project: Project }) {
   const isDragging = useRef(false);
   const dragOffset = useRef(0);
   const [ready, setReady] = useState(false);
+
+  const isTote = project.mode?.kind === 'pattern' && project.mode.patternId === 'tote';
 
   useEffect(() => {
     const t = setTimeout(() => setReady(true), 400);
@@ -213,14 +297,21 @@ export function SkirtPreview({ project }: { project: Project }) {
         {ready && (
           <Canvas
             style={{ flex: 1 }}
-            camera={{ position: [0, 0.6, 6], fov: 50 }}
+            camera={{ position: [0, 0, 6], fov: 50 }}
             onCreated={(s) => {
               s.gl.setClearColor('#f5f3ed');
               s.camera.lookAt(0, 0, 0);
-              console.log('R3F created, size:', s.size);
             }}
           >
-            <SceneContent project={project} isDragging={isDragging} dragOffset={dragOffset} />
+            {/* 1. Add a background color to the canvas so we know it's rendering */}
+            <color attach="background" args={['#f5f3ed']} />
+
+            <SceneContent
+              project={project}
+              isDragging={isDragging}
+              dragOffset={dragOffset}
+              isTote={isTote}
+            />
           </Canvas>
         )}
       </View>

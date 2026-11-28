@@ -1,6 +1,6 @@
 /**
- * Owner: P3. Summary of the design: pieces used, area, sources, and the
- * cut-and-stitch steps. Zine look: a torn summary card with three tallies,
+ * Owner: P3. Summary of the design: pieces used, area, and the exact
+ * cut-and-stitch steps. Zine look: a torn summary card with two tallies,
  * then the steps as numbered typewriter lines.
  */
 import { StyleSheet, View } from 'react-native';
@@ -12,13 +12,7 @@ import { getPattern } from '@/fixtures/patterns';
 import type { Project } from '@/model/types';
 import { formatArea } from '@/model/units';
 import { colors, fonts, lines, spacing, text } from '@/theme';
-
-const STEPS: [string, string, string][] = [
-  ['01', 'Cut the body panels', '2 × 34 × 38 cm from the lower legs'],
-  ['02', 'Prepare the straps', '2 × 8 × 62 cm; fold edges inward'],
-  ['03', 'Join the bag body', 'Faces together, stitch side and base seams'],
-  ['04', 'Finish & attach straps', 'Topstitch opening, attach 9 cm from edges'],
-];
+import { countOriginalPieces, generateInstructions } from './generateInstructions';
 
 export function CuttingPlanSummary({ project }: { project: Project }) {
   const mode = project.mode;
@@ -30,12 +24,15 @@ export function CuttingPlanSummary({ project }: { project: Project }) {
         : 'Cut & stitch plan';
   const placed = project.pieces.filter((p) => p.status === 'canvas');
   const usedArea = placed.reduce((sum, p) => sum + p.areaCm2, 0);
-  const sources = new Set(placed.map((p) => p.sourceId)).size;
+  // Original fabric pieces used, not the pieces currently on the canvas
+  const piecesUsed = countOriginalPieces(project);
+
+  // Exact cut, stitch and placement steps built from what the user did in the studio
+  const instructions = generateInstructions(project);
 
   const stats: [string, string][] = [
-    [String(placed.length), 'PIECES USED'],
+    [String(piecesUsed), 'PIECES USED'],
     [formatArea(usedArea).replace(/\s*cm²$/, ''), 'CM² DENIM'],
-    [String(sources), 'SOURCES'],
   ];
 
   return (
@@ -57,13 +54,13 @@ export function CuttingPlanSummary({ project }: { project: Project }) {
 
       <TapeLabel>HOW TO MAKE IT</TapeLabel>
       <View style={styles.list}>
-        {STEPS.map(([n, title, detail], i) => (
-          <View key={n} style={[styles.step, i > 0 && styles.divider]}>
-            <AppText style={[text.heading, styles.stepNo]}>{n}</AppText>
+        {instructions.map((step, i) => (
+          <View key={step.id} style={[styles.step, i > 0 && styles.divider]}>
+            <AppText style={[text.heading, styles.stepNo]}>{String(i + 1).padStart(2, '0')}</AppText>
             <View style={styles.stepText}>
-              <AppText variant="bodyStrong">{title}</AppText>
+              <AppText variant="bodyStrong">{step.title}</AppText>
               <AppText variant="caption" color={colors.inkMuted}>
-                {detail}
+                {step.description}
               </AppText>
             </View>
           </View>
