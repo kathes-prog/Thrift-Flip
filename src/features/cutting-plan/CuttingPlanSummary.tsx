@@ -56,7 +56,9 @@ export function CuttingPlanSummary({ project }: { project: Project }) {
       <View style={styles.list}>
         {instructions.map((step, i) => (
           <View key={step.id} style={[styles.step, i > 0 && styles.divider]}>
-            <AppText style={[text.heading, styles.stepNo]}>{String(i + 1).padStart(2, '0')}</AppText>
+            <AppText style={[text.heading, styles.stepNo]}>
+              {String(i + 1).padStart(2, '0')}
+            </AppText>
             <View style={styles.stepText}>
               <AppText variant="bodyStrong">{step.title}</AppText>
               <AppText variant="caption" color={colors.inkMuted}>

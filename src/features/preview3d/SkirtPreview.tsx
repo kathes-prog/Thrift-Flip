@@ -23,8 +23,6 @@ const TOTE_DEPTH = 1.2;
 
 // --- EXACT GUIDE BOUNDS FROM patterns.ts ---
 // Skirt: Front guide goes from X=13 to X=57, Y=5 to Y=65. Center X is 35.
-const SKIRT_MIN_X = 13;
-const SKIRT_MAX_X = 57;
 const SKIRT_MIN_Y = 5;
 const SKIRT_MAX_Y = 65;
 
@@ -37,7 +35,6 @@ const TOTE_MIN_Y = 20;
 const TOTE_MAX_Y = 80;
 
 type P = { x: number; y: number };
-type Ref<T> = { current: T };
 
 const dist = (a: P, b: P) => Math.hypot(a.x - b.x, a.y - b.y);
 const mid = (a: P, b: P): P => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
