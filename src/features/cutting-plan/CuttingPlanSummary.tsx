@@ -1,7 +1,7 @@
 /**
  * Owner: P3. Summary of the design: pieces used, area, and the exact
- * cut-and-stitch steps. Zine look: a torn summary card with two tallies,
- * then the steps as numbered typewriter lines.
+ * cut-and-stitch steps, each with a picture. Zine look: a torn summary card
+ * with two tallies, then the steps as numbered typewriter lines.
  */
 import { StyleSheet, View } from 'react-native';
 
@@ -13,6 +13,7 @@ import type { Project } from '@/model/types';
 import { formatArea } from '@/model/units';
 import { colors, fonts, lines, spacing, text } from '@/theme';
 import { countOriginalPieces, generateInstructions } from './generateInstructions';
+import { StepDiagram } from './StepDiagram';
 
 export function CuttingPlanSummary({ project }: { project: Project }) {
   const mode = project.mode;
@@ -27,7 +28,7 @@ export function CuttingPlanSummary({ project }: { project: Project }) {
   // Original fabric pieces used, not the pieces currently on the canvas
   const piecesUsed = countOriginalPieces(project);
 
-  // Exact cut, stitch and placement steps built from what the user did in the studio
+  // Exact cut, stitch and placement steps, each with a picture
   const instructions = generateInstructions(project);
 
   const stats: [string, string][] = [
@@ -61,6 +62,7 @@ export function CuttingPlanSummary({ project }: { project: Project }) {
             </AppText>
             <View style={styles.stepText}>
               <AppText variant="bodyStrong">{step.title}</AppText>
+              {step.diagram ? <StepDiagram diagram={step.diagram} /> : null}
               <AppText variant="caption" color={colors.inkMuted}>
                 {step.description}
               </AppText>
