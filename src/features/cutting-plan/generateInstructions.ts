@@ -1,4 +1,5 @@
-import { getPattern } from '@/fixtures/patterns';
+import { getPattern, TOTE_ID } from '@/fixtures/patterns';
+import { pointInPolygon } from '@/geometry/hitTest';
 import type { FabricPiece, Project } from '@/model/types';
 import {
   designBox,
@@ -253,8 +254,16 @@ export function generateInstructions(project: Project): InstructionStep[] {
     const sorted = [...canvasPieces].sort(
       (a, b) => a.position.x - b.position.x || a.position.y - b.position.y,
     );
-    const front = sorted.filter((p) => p.position.x < splitX);
-    const back = sorted.filter((p) => p.position.x >= splitX);
+    const strapRegions =
+      pattern.id === TOTE_ID
+        ? pattern.guideRegions.filter(({ id }) => id.startsWith('tote-strap-'))
+        : [];
+    const straps = sorted.filter(({ position }) =>
+      strapRegions.some(({ polygon }) => pointInPolygon(position, polygon)),
+    );
+    const panels = sorted.filter((piece) => !straps.includes(piece));
+    const front = panels.filter((p) => p.position.x < splitX);
+    const back = panels.filter((p) => p.position.x >= splitX);
     if (front.length > 0) {
       steps.push({
         id: 'place-front',
@@ -268,6 +277,15 @@ export function generateInstructions(project: Project): InstructionStep[] {
         id: 'place-back',
         title: `Lay out the back of the ${garment}`,
         description: `Place these on the BACK guide, measuring from the guide's left edge (${len(splitX)} from the left of the whole layout) and the top edge:\n${back.map((p) => placementLine(p, splitX, 'back guide')).join('\n')}`,
+        type: 'place',
+      });
+    }
+
+    if (straps.length > 0) {
+      steps.push({
+        id: 'place-straps',
+        title: 'Lay out the tote straps',
+        description: `Use the strap guides at the top of the layout. Measure from the layout's left edge and top edge:\n${straps.map((p) => placementLine(p, 0, 'layout')).join('\n')}`,
         type: 'place',
       });
     }

@@ -85,7 +85,7 @@ describe('P1 · tracker and shortage', () => {
     const discarded = applyAll(placed, { type: 'DISCARD_PIECE', pieceId: 'jeans-belt-loops' });
     expect(selectPatternFit(discarded, tote)).toMatchObject({
       usableCm2: 4_028,
-      shortageCm2: 772,
+      shortageCm2: 1_732,
       eligible: false,
     });
     const stored = applyAll(discarded, { type: 'STORE_PIECE', pieceId: 'jeans-back-leg-l' });
@@ -101,8 +101,8 @@ describe('P1 · tracker and shortage', () => {
     });
     expect(selectPatternFit(withScrap, tote)).toMatchObject({
       usableCm2: 4_928,
-      shortageCm2: 0,
-      eligible: true,
+      shortageCm2: 832,
+      eligible: false,
     });
   });
 

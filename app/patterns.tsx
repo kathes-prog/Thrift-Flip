@@ -34,6 +34,9 @@ const SKETCHES: Record<string, string> = {
   tote: 'M8 20h32l-3 24H11z M17 20c0-12 14-12 14 0',
   'cropped-top': 'M10 8h8l3 4h6l3-4h8l6 12-6 2v14H10V22l-6-2z',
   skirt: 'M16 6h16l10 36H6z M16 12h16',
+  'bucket-hat': 'M8 29l5-16q11-6 22 0l5 16 5 8q-21 8-42 0z M8 29q16 6 32 0',
+  'shoulder-bag': 'M8 24h32v17H8z M8 26l16 9 16-9 M12 24C12 2 36 2 36 24 M22 33h4v4h-4z',
+  shorts: 'M9 8h30l3 30H28l-4-12-4 12H6z M9 14h30 M24 14v12',
 };
 
 function PatternSketch({ id, color }: { id: string; color: string }) {

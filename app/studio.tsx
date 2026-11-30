@@ -10,7 +10,7 @@
  *   P1's STORE_PIECE. Reset sends every canvas piece back (CLEAR_CANVAS).
  * - Uncut joins a cut half back with its other half, any time after the cut.
  * - Rotate, Cut and Stitch are finger gestures on the canvas (StudioCanvas).
- * - The 3D view is P3's <SkirtPreview />. The sheet's totals come from P1's
+ * - The 3D view uses <PatternPreview3D />. The sheet's totals come from P1's
  *   selectTracker() (with a temporary fallback while it returns zeros).
  */
 import { router, Stack } from 'expo-router';
@@ -22,7 +22,7 @@ import { AppText } from '@/components/AppText';
 import { TapeLabel } from '@/components/zine/Decor';
 import { FREESTYLE_CANVAS, getPattern } from '@/fixtures/patterns';
 import { pieceAt } from '@/geometry/hitTest';
-import { SkirtPreview } from '@/features/preview3d/SkirtPreview';
+import { PatternPreview3D } from '@/features/preview3d/PatternPreview3D';
 import { newFragmentIds, newMergedId } from '@/features/studio/ids';
 import { PIECE_COLORS } from '@/features/studio/palette';
 import { PieceCard } from '@/features/studio/PieceCard';
@@ -378,8 +378,7 @@ export default function Studio() {
         ) : (
           // Clipped so a tall preview can never cover the canvas bar (and its Back to 2D).
           <View style={styles.preview}>
-            {/* ADD key={pattern?.id} HERE */}
-            <SkirtPreview key={pattern?.id} project={project} />
+            <PatternPreview3D key={pattern?.id} project={project} />
           </View>
         )}
         {notice || snip ? (
