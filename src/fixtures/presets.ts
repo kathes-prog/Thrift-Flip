@@ -7,7 +7,7 @@
 import { SCHEMA_VERSION, type FabricPiece, type Project } from '@/model/types';
 
 import { jeansSource, makeJeansPieces } from './jeans';
-import { SKIRT_ID } from './patterns';
+import { SKIRT_ID, TOTE_ID } from './patterns';
 import {
   demoScrapSource,
   makeDemoScrapPiece,
@@ -62,6 +62,16 @@ function skirtLayout(variant: 'A' | 'B'): Project {
   return { ...p, pieces, mode: { kind: 'pattern', patternId: SKIRT_ID } };
 }
 
+/** P3: Tote bag layout with pieces mapped to the front and back faces of the 3D box. */
+function toteLayout(): Project {
+  const p = withBothGarments();
+  let pieces = p.pieces;
+  // Place one piece on the front face (x=25) and one on the back face (x=75)
+  pieces = place(pieces, 'jeans-pocket-l', 25, 50);
+  pieces = place(pieces, 'second-panel', 75, 50, '#6D8FBF');
+  return { ...p, pieces, mode: { kind: 'pattern', patternId: TOTE_ID } };
+}
+
 export interface Preset {
   id: string;
   label: string;
@@ -108,5 +118,11 @@ export const presets: Preset[] = [
     label: 'Skirt layout B (moved + recoloured)',
     owner: 'P3',
     make: () => skirtLayout('B'),
+  },
+  {
+    id: 'tote-a',
+    label: 'Tote bag layout (front + back faces)',
+    owner: 'P3',
+    make: toteLayout,
   },
 ];

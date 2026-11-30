@@ -19,13 +19,12 @@ const guides: Omit<Pattern, 'estimatedAreaCm2'>[] = [
   {
     id: TOTE_ID,
     name: 'Tote bag',
-    canvas: { widthCm: 100, heightCm: 60 },
+    canvas: { widthCm: 100, heightCm: 100 },
     guideRegions: [
-      // PLACEHOLDER outlines
-      { id: 'tote-front', label: 'Front', polygon: rectAt(25, 30, 40, 44) },
-      { id: 'tote-back', label: 'Back', polygon: rectAt(75, 30, 40, 44) },
+      { id: 'tote-front', label: 'Front', polygon: rectAt(25, 50, 40, 60) },
+      { id: 'tote-back', label: 'Back', polygon: rectAt(75, 50, 40, 60) },
     ],
-    has3dPreview: false,
+    has3dPreview: true,
   },
   {
     id: CROPPED_TOP_ID,

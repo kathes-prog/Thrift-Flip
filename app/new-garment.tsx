@@ -1,12 +1,14 @@
 /** Owner: P1. Trouser photo intake and measurement review. */
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, StyleSheet } from 'react-native';
+import { ActivityIndicator, Image, StyleSheet } from 'react-native';
 
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { Screen } from '@/components/Screen';
+import { TapeLabel } from '@/components/zine/Decor';
+import { useZineAlert } from '@/components/zine/ZineAlert';
 import {
   analyzeGarmentPhotos,
   getTrouserReviewMeasurements,
@@ -33,6 +35,7 @@ type PhotoMethod = 'camera' | 'library';
 export default function NewGarment() {
   const { from } = useLocalSearchParams<{ from?: string }>();
   const { project, dispatch } = useProject();
+  const alert = useZineAlert();
   const [photos, setPhotos] = useState<Partial<Record<PhotoSide, PickedPhoto>>>({});
   const [analysis, setAnalysis] = useState<GarmentPhotoAnalysis | null>(null);
   const [reviewMeasurements, setReviewMeasurements] = useState<GarmentMeasurements | null>();
@@ -53,9 +56,9 @@ export default function NewGarment() {
       await action();
     } catch (error) {
       if (error instanceof CameraPermissionError) {
-        Alert.alert('Camera access is off', error.message);
+        alert('Camera access is off', error.message);
       } else {
-        Alert.alert(errorTitle, errorMessage);
+        alert(errorTitle, errorMessage);
       }
     } finally {
       actionInProgress.current = false;
@@ -126,7 +129,7 @@ export default function NewGarment() {
 
   if (analyzing) {
     return (
-      <Screen title="Analyzing your garment…">
+      <Screen title="Analyzing your garment…" highlight="garment">
         <Card>
           <ActivityIndicator size="large" color={colors.ink} />
           <AppText accessibilityLiveRegion="polite" color={colors.inkMuted}>
@@ -166,7 +169,7 @@ export default function NewGarment() {
     const detectedType = analysis.status === 'analyzed' ? analysis.detectedGarmentType : null;
     const detectedOtherGarment = detectedType && detectedType !== 'trousers';
     return (
-      <Screen title="Review measurements">
+      <Screen title="Review measurements" highlight="measurements">
         {detectedType ? (
           <AppText variant="label">
             Detected garment: {detectedType.charAt(0).toUpperCase() + detectedType.slice(1)}
@@ -208,7 +211,19 @@ export default function NewGarment() {
   }
 
   return (
-    <Screen title={hasOriginal ? 'Add another pair of trousers' : 'Add garment photos'}>
+    <Screen
+      kicker={hasOriginal ? 'Additional garment' : 'Step 1/4'}
+      title={hasOriginal ? 'Add another pair of trousers' : 'Add garment photos'}
+      highlight={hasOriginal ? 'trousers' : 'garment'}
+      footer={
+        <Button
+          label="Analyze garment"
+          icon="garment"
+          onPress={analyzePants}
+          disabled={!front || !back || busy}
+        />
+      }
+    >
       <AppText color={colors.inkMuted}>
         Lay the garment flat and place a standard credit, debit, or ID card flat beside it on the
         same surface. Take front and back photos from as directly overhead as possible. Keep the
@@ -218,7 +233,9 @@ export default function NewGarment() {
         const photo = photos[side];
         return (
           <Card key={side}>
-            <AppText variant="label">{side}</AppText>
+            <TapeLabel tone={side === 'Front' ? 'highlight' : 'pink'}>
+              {side.toUpperCase()}
+            </TapeLabel>
             {photo ? <PhotoPreview photo={photo} label={`${side} of the pants`} /> : null}
             <Button
               label="Take photo"
@@ -236,12 +253,6 @@ export default function NewGarment() {
           </Card>
         );
       })}
-      <Button
-        label="Analyze garment"
-        icon="garment"
-        onPress={analyzePants}
-        disabled={!front || !back || busy}
-      />
     </Screen>
   );
 }

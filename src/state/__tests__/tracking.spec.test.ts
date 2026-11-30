@@ -76,21 +76,21 @@ describe('P1 · tracker and shortage', () => {
   test('pattern availability excludes canvas and discarded fabric, and includes stored fabric', () => {
     const placed = applyAll(
       preset('jeans'),
-      ...['jeans-front-leg-l', 'jeans-front-leg-r', 'jeans-back-leg-l', pocket].map((pieceId) => ({
+      ...['jeans-front-leg-l', 'jeans-back-leg-l', 'jeans-back-leg-r'].map((pieceId) => ({
         type: 'PLACE_PIECE' as const,
         pieceId,
         position: { x: 0, y: 0 },
       })),
     );
-    const discarded = applyAll(placed, { type: 'DISCARD_PIECE', pieceId: 'jeans-pocket-r' });
+    const discarded = applyAll(placed, { type: 'DISCARD_PIECE', pieceId: 'jeans-belt-loops' });
     expect(selectPatternFit(discarded, tote)).toMatchObject({
-      usableCm2: 3_516,
-      shortageCm2: 4,
+      usableCm2: 4_028,
+      shortageCm2: 772,
       eligible: false,
     });
-    const stored = applyAll(discarded, { type: 'STORE_PIECE', pieceId: pocket });
+    const stored = applyAll(discarded, { type: 'STORE_PIECE', pieceId: 'jeans-back-leg-l' });
     expect(selectPatternFit(stored, tote)).toMatchObject({
-      usableCm2: 3_766,
+      usableCm2: 6_588,
       shortageCm2: 0,
       eligible: true,
     });
@@ -100,7 +100,7 @@ describe('P1 · tracker and shortage', () => {
       piece: makeDemoScrapPiece(),
     });
     expect(selectPatternFit(withScrap, tote)).toMatchObject({
-      usableCm2: 4_416,
+      usableCm2: 4_928,
       shortageCm2: 0,
       eligible: true,
     });

@@ -84,8 +84,12 @@ describe('patterns', () => {
     expect(pattern.estimatedAreaCm2).toBe(area);
   });
 
-  test('tote and skirt use their existing geometry and the cropped top uses smaller bodices', () => {
-    expect(getPattern(TOTE_ID)?.estimatedAreaCm2).toBe(3_520);
+  test('tote uses the 3D-ready geometry and cropped top uses smaller bodices', () => {
+    expect(getPattern(TOTE_ID)).toMatchObject({
+      estimatedAreaCm2: 4_800,
+      canvas: { widthCm: 100, heightCm: 100 },
+      has3dPreview: true,
+    });
     expect(getPattern(SKIRT_ID)?.estimatedAreaCm2).toBe(5_280);
     const top = getPattern(CROPPED_TOP_ID)!;
     expect(top.guideRegions.map(({ id }) => id)).toEqual(['top-front', 'top-back']);
