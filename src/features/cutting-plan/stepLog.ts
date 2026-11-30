@@ -1,9 +1,8 @@
 import { pieceToDesign } from '@/geometry/transform';
 import type { FabricPiece } from '@/model/types';
+import { cutDiagram, polyBox, stitchDiagram, type Box, type Diagram, type Edge } from './diagram';
 
 type Pt = { x: number; y: number };
-export type Box = { minX: number; maxX: number; minY: number; maxY: number };
-type Edge = 'top' | 'bottom' | 'left' | 'right';
 
 /** One cut the user made. All lengths are cm, measured on the piece as it looks upright. */
 export interface CutRecord {
@@ -22,6 +21,8 @@ export interface CutRecord {
   fromLeft?: number;
   /** diagonal cuts: where the line meets the edges */
   ends?: { edge: Edge; offset: number }[];
+  /** The picture for this step. */
+  diagram: Diagram;
 }
 
 /** One stitch the user made. */
@@ -30,6 +31,8 @@ export interface StitchRecord {
   mergedId: string;
   aId: string;
   bId: string;
+  /** Ids of the original fabric pieces that went into this stitched piece. */
+  originals: string[];
   orientation: 'vertical' | 'horizontal' | 'unknown';
   firstName: string;
   secondName: string;
@@ -39,8 +42,8 @@ export interface StitchRecord {
   seamLength: number;
   firstStart: number;
   secondStart: number;
-  /** Ids of the original fabric pieces that went into this stitched piece. */
-  originals: string[];
+  /** The picture for this step. */
+  diagram: Diagram;
 }
 
 export type StepRecord = CutRecord | StitchRecord;
@@ -63,24 +66,15 @@ function removeWhere(test: (r: StepRecord) => boolean) {
   }
 }
 
-export function polyBox(poly: readonly Pt[]): Box | null {
-  if (poly.length === 0) return null;
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minY = Infinity;
-  let maxY = -Infinity;
-  for (const p of poly) {
-    if (p.x < minX) minX = p.x;
-    if (p.x > maxX) maxX = p.x;
-    if (p.y < minY) minY = p.y;
-    if (p.y > maxY) maxY = p.y;
-  }
-  return { minX, maxX, minY, maxY };
+/** The piece's outline on the design canvas (cm). */
+export function designPoly(piece: FabricPiece): Pt[] | null {
+  const poly = pieceToDesign(piece) as Pt[] | undefined;
+  return poly && poly.length > 0 ? poly : null;
 }
 
 /** The piece's bounding box on the design canvas (cm). */
 export function designBox(piece: FabricPiece): Box | null {
-  const poly = pieceToDesign(piece) as Pt[] | undefined;
+  const poly = designPoly(piece);
   return poly ? polyBox(poly) : null;
 }
 
@@ -182,6 +176,30 @@ export function recordCut(piece: FabricPiece, fragmentIds: string[], from: Pt, t
   const angle = (Math.atan2(Math.abs(dy), Math.abs(dx)) * 180) / Math.PI;
   const hits = lineHits(a, b, box);
 
+  let direction: 'horizontal' | 'vertical' | 'diagonal' = 'horizontal';
+  let fromTop: number | undefined;
+  let fromLeft: number | undefined;
+  let ends: { edge: Edge; offset: number }[] | undefined;
+
+  if (angle > 10 && angle < 80 && hits.length >= 2) {
+    ends = [...hits]
+      .sort((p, q) => p.y - q.y || p.x - q.x)
+      .slice(0, 2)
+      .map((h) => ({
+        edge: h.edge,
+        offset: h.edge === 'top' || h.edge === 'bottom' ? h.x - box.minX : h.y - box.minY,
+      }));
+    direction = 'diagonal';
+  } else if (angle <= 45) {
+    const y = hits.length >= 2 ? (hits[0]!.y + hits[1]!.y) / 2 : (a.y + b.y) / 2;
+    direction = 'horizontal';
+    fromTop = clamp(y - box.minY, 0, height);
+  } else {
+    const x = hits.length >= 2 ? (hits[0]!.x + hits[1]!.x) / 2 : (a.x + b.x) / 2;
+    direction = 'vertical';
+    fromLeft = clamp(x - box.minX, 0, width);
+  }
+
   const record: CutRecord = {
     kind: 'cut',
     sourceId: piece.id,
@@ -190,28 +208,20 @@ export function recordCut(piece: FabricPiece, fragmentIds: string[], from: Pt, t
     upright: piece.flipped || Math.abs(piece.rotationDeg % 360) > 0.5,
     width,
     height,
-    direction: 'horizontal',
+    direction,
+    ...(fromTop !== undefined ? { fromTop } : {}),
+    ...(fromLeft !== undefined ? { fromLeft } : {}),
+    ...(ends ? { ends } : {}),
+    diagram: cutDiagram({
+      polygon: piece.polygon,
+      box,
+      color: piece.color,
+      direction,
+      fromTop,
+      fromLeft,
+      ends,
+    }),
   };
-
-  if (angle > 10 && angle < 80 && hits.length >= 2) {
-    const ends = [...hits]
-      .sort((p, q) => p.y - q.y || p.x - q.x)
-      .slice(0, 2)
-      .map((h) => ({
-        edge: h.edge,
-        offset: h.edge === 'top' || h.edge === 'bottom' ? h.x - box.minX : h.y - box.minY,
-      }));
-    record.direction = 'diagonal';
-    record.ends = ends;
-  } else if (angle <= 45) {
-    const y = hits.length >= 2 ? (hits[0]!.y + hits[1]!.y) / 2 : (a.y + b.y) / 2;
-    record.direction = 'horizontal';
-    record.fromTop = clamp(y - box.minY, 0, height);
-  } else {
-    const x = hits.length >= 2 ? (hits[0]!.x + hits[1]!.x) / 2 : (a.x + b.x) / 2;
-    record.direction = 'vertical';
-    record.fromLeft = clamp(x - box.minX, 0, width);
-  }
 
   removeWhere((r) => r.kind === 'cut' && r.fragmentIds.some((id) => fragmentIds.includes(id)));
   log.push(record);
@@ -227,6 +237,9 @@ export function recordStitch(a: FabricPiece, b: FabricPiece, mergedId: string) {
 
   const A = designBox(a);
   const B = designBox(b);
+  const polyA = designPoly(a) ?? [];
+  const polyB = designPoly(b) ?? [];
+
   const base = {
     kind: 'stitch' as const,
     mergedId,
@@ -243,7 +256,26 @@ export function recordStitch(a: FabricPiece, b: FabricPiece, mergedId: string) {
     secondStart: 0,
   };
 
-  let record: StitchRecord = { ...base, orientation: 'unknown' };
+  const drawn = (
+    first: FabricPiece,
+    second: FabricPiece,
+    orientation: 'vertical' | 'horizontal' | 'unknown',
+  ): Diagram =>
+    stitchDiagram({
+      first: {
+        poly: first === a ? polyA : polyB,
+        color: first.color,
+        name: first.displayName,
+      },
+      second: {
+        poly: second === a ? polyA : polyB,
+        color: second.color,
+        name: second.displayName,
+      },
+      orientation,
+    });
+
+  let record: StitchRecord = { ...base, orientation: 'unknown', diagram: drawn(a, b, 'unknown') };
 
   if (A && B) {
     const ow = Math.min(A.maxX, B.maxX) - Math.max(A.minX, B.minX);
@@ -255,37 +287,43 @@ export function recordStitch(a: FabricPiece, b: FabricPiece, mergedId: string) {
 
     if (orientation === 'vertical') {
       const aFirst = A.minX + A.maxX <= B.minX + B.maxX;
+      const firstPiece = aFirst ? a : b;
+      const secondPiece = aFirst ? b : a;
       const first = aFirst ? A : B;
       const second = aFirst ? B : A;
       const lo = Math.max(A.minY, B.minY);
       record = {
         ...base,
         orientation,
-        firstName: aFirst ? a.displayName : b.displayName,
-        secondName: aFirst ? b.displayName : a.displayName,
+        firstName: firstPiece.displayName,
+        secondName: secondPiece.displayName,
         firstEdge: 'right edge',
         secondEdge: 'left edge',
         overlap: Math.max(0, ow),
         seamLength: oh,
         firstStart: lo - first.minY,
         secondStart: lo - second.minY,
+        diagram: drawn(firstPiece, secondPiece, orientation),
       };
     } else if (orientation === 'horizontal') {
       const aFirst = A.minY + A.maxY <= B.minY + B.maxY;
+      const firstPiece = aFirst ? a : b;
+      const secondPiece = aFirst ? b : a;
       const first = aFirst ? A : B;
       const second = aFirst ? B : A;
       const lo = Math.max(A.minX, B.minX);
       record = {
         ...base,
         orientation,
-        firstName: aFirst ? a.displayName : b.displayName,
-        secondName: aFirst ? b.displayName : a.displayName,
+        firstName: firstPiece.displayName,
+        secondName: secondPiece.displayName,
         firstEdge: 'bottom edge',
         secondEdge: 'top edge',
         overlap: Math.max(0, oh),
         seamLength: ow,
         firstStart: lo - first.minX,
         secondStart: lo - second.minX,
+        diagram: drawn(firstPiece, secondPiece, orientation),
       };
     }
   }
