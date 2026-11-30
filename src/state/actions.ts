@@ -7,7 +7,13 @@
  *
  * Changing this file needs review from all three owners (see CODEOWNERS).
  */
-import type { DesignMode, FabricPiece, MaterialSource, Project } from '@/model/types';
+import type {
+  DesignMode,
+  FabricPiece,
+  GarmentMeasurements,
+  MaterialSource,
+  Project,
+} from '@/model/types';
 import type { Point } from '@/model/units';
 
 // ---- sources: handlers/sources.ts (P1)
@@ -17,6 +23,13 @@ export interface AddGarmentAction {
   type: 'ADD_GARMENT';
   source: MaterialSource;
   pieces: FabricPiece[];
+}
+
+/** Update confirmed pants measurements and regenerate an untouched original garment. */
+export interface UpdateGarmentMeasurementsAction {
+  type: 'UPDATE_GARMENT_MEASUREMENTS';
+  sourceId: string;
+  measurements: GarmentMeasurements;
 }
 
 /** Add a measured scrap: one rectangular piece, area = width × length. */
@@ -164,7 +177,8 @@ export interface LoadProjectAction {
   project: Project;
 }
 
-export type SourceAction = AddGarmentAction | AddScrapAction | SelectModeAction;
+export type SourceAction =
+  AddGarmentAction | UpdateGarmentMeasurementsAction | AddScrapAction | SelectModeAction;
 export type InventoryAction =
   PlacePieceAction | StorePieceAction | RestorePieceAction | DiscardPieceAction;
 export type EditAction =

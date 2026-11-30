@@ -2,15 +2,15 @@ import { FREESTYLE_CANVAS, getPattern, TOTE_ID } from '@/fixtures/patterns';
 import { pieceToDesign } from '@/geometry/transform';
 import { pointInPolygon } from '@/geometry/hitTest';
 import type { FabricPiece, Project } from '@/model/types';
-import {
-  colorDiagram,
-  layoutDiagram,
-  polyBox,
-  type Diagram,
-  type Pt,
-} from './diagram';
+import { colorDiagram, layoutDiagram, polyBox, type Diagram, type Pt } from './diagram';
 import { len, sz } from './format';
-import { designBox, getStepLog, type CutRecord, type StepRecord, type StitchRecord } from './stepLog';
+import {
+  designBox,
+  getStepLog,
+  type CutRecord,
+  type StepRecord,
+  type StitchRecord,
+} from './stepLog';
 
 export interface InstructionStep {
   id: string;
@@ -74,7 +74,8 @@ export function countOriginalPieces(project: Project): number {
 // ---- cut text
 
 function endText(e: { edge: string; offset: number }): string {
-  if (e.edge === 'top') return `a point on the top edge ${len(e.offset)} in from the top-left corner`;
+  if (e.edge === 'top')
+    return `a point on the top edge ${len(e.offset)} in from the top-left corner`;
   if (e.edge === 'bottom')
     return `a point on the bottom edge ${len(e.offset)} in from the bottom-left corner`;
   if (e.edge === 'left')
@@ -241,8 +242,7 @@ export function generateInstructions(project: Project): InstructionStep[] {
   }
 
   // 3. Placement and assembly, per garment
-  const pattern =
-    project.mode?.kind === 'pattern' ? getPattern(project.mode.patternId) : undefined;
+  const pattern = project.mode?.kind === 'pattern' ? getPattern(project.mode.patternId) : undefined;
   const patternId =
     project.mode?.kind === 'pattern' ? String(project.mode.patternId).toLowerCase() : '';
   const garment = patternId.includes('tote')
@@ -254,27 +254,27 @@ export function generateInstructions(project: Project): InstructionStep[] {
         : null;
   const canvas = pattern?.canvas ?? FREESTYLE_CANVAS;
   const splitX = canvas.widthCm / 2;
-  
+
   const sorted = [...canvasPieces].sort(
     (a, b) => a.position.x - b.position.x || a.position.y - b.position.y,
   );
-  
+
   const strapRegions =
     pattern?.id === TOTE_ID
       ? pattern.guideRegions.filter(({ id }) => id.startsWith('tote-strap-'))
       : [];
-      
+
   const straps = sorted.filter(({ position }) =>
     strapRegions.some(({ polygon }) => pointInPolygon(position, polygon)),
   );
-  
+
   const panels = sorted.filter((piece) => !straps.includes(piece));
-  const byPosition = panels; 
+  const byPosition = panels;
 
   if (pattern && garment) {
     const front = panels.filter((p) => p.position.x < splitX);
     const back = panels.filter((p) => p.position.x >= splitX);
-    
+
     if (front.length > 0) {
       steps.push({
         id: 'place-front',
@@ -301,6 +301,15 @@ export function generateInstructions(project: Project): InstructionStep[] {
           minY: 0,
           maxY: canvas.heightCm,
         }),
+      });
+    }
+
+    if (straps.length > 0) {
+      steps.push({
+        id: 'place-straps',
+        title: 'Lay out the tote straps',
+        description: `Use the strap guides at the top of the layout. Measure from the layout's left edge and top edge:\n${straps.map((p, i) => placementLine(p, i + 1, 0, 'layout')).join('\n')}`,
+        type: 'place',
       });
     }
 

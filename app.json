@@ -28,7 +28,7 @@
         "expo-image-picker",
         {
           "photosPermission": "Thrift Flip Studio uses your photos of garments and fabric scraps to plan upcycling projects.",
-          "cameraPermission": false,
+          "cameraPermission": "Thrift Flip Studio uses the camera to photograph garments for upcycling measurements.",
           "microphonePermission": false
         }
       ]
