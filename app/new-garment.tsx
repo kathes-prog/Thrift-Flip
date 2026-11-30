@@ -9,7 +9,7 @@ import { Card } from '@/components/Card';
 import { Screen } from '@/components/Screen';
 import { jeansSource, makeJeansPieces } from '@/fixtures/jeans';
 import { makeSecondGarmentPieces, secondGarmentSource } from '@/fixtures/secondGarment';
-import { analyzeGarmentPhotos } from '@/intake/garmentAnalysis';
+import { analyzeGarmentPhotos, type GarmentPhotoAnalysis } from '@/intake/garmentAnalysis';
 import { MeasurementReview } from '@/intake/MeasurementReview';
 import {
   CameraPermissionError,
@@ -18,6 +18,8 @@ import {
   takePhoto,
   type PickedPhoto,
 } from '@/intake/photos';
+import { calibrateTrouserMeasurements } from '@/intake/referenceCardCalibration';
+import { ReferenceCardScaleStep } from '@/intake/ReferenceCardScaleStep';
 import type { GarmentMeasurements } from '@/model/types';
 import { useProject } from '@/state/ProjectContext';
 import { colors, radii } from '@/theme';
@@ -30,7 +32,8 @@ export default function NewGarment() {
   const { project, dispatch } = useProject();
   const [photos, setPhotos] = useState<Partial<Record<PhotoSide, PickedPhoto>>>({});
   const [supplementalPhoto, setSupplementalPhoto] = useState<PickedPhoto | null>(null);
-  const [estimate, setEstimate] = useState<GarmentMeasurements | null>(null);
+  const [analysis, setAnalysis] = useState<GarmentPhotoAnalysis | null>(null);
+  const [reviewMeasurements, setReviewMeasurements] = useState<GarmentMeasurements | null>();
   const [busy, setBusy] = useState(false);
   const actionInProgress = useRef(false);
   const hasOriginal = project.sources.some((source) => source.type === 'original-garment');
@@ -77,11 +80,16 @@ export default function NewGarment() {
     if (!front || !back) return;
     return runAction(
       async () => {
-        setEstimate(await analyzeGarmentPhotos(front, back));
+        setAnalysis(await analyzeGarmentPhotos(front, back));
       },
       'Could not analyze the photos',
       'Try analyzing again or replace a photo.',
     );
+  }
+
+  function editPhotos() {
+    setAnalysis(null);
+    setReviewMeasurements(undefined);
   }
 
   function addGarment(photo: PickedPhoto, measurements?: GarmentMeasurements) {
@@ -95,7 +103,7 @@ export default function NewGarment() {
         dispatch({ type: 'ADD_GARMENT', source, pieces });
         setPhotos({});
         setSupplementalPhoto(null);
-        setEstimate(null);
+        editPhotos();
         if (from === 'materials') router.back();
         else router.push('/garment-map');
       },
@@ -142,24 +150,69 @@ export default function NewGarment() {
     );
   }
 
-  if (estimate && front) {
+  if (
+    front &&
+    analysis?.status === 'analyzed' &&
+    analysis.detectedGarmentType === 'trousers' &&
+    reviewMeasurements === undefined
+  ) {
+    return (
+      <ReferenceCardScaleStep
+        photo={analysis.calibrationPhoto}
+        onContinue={(pixelsPerCm) =>
+          setReviewMeasurements(
+            calibrateTrouserMeasurements(analysis.rawAnalysis.measurementsPx, pixelsPerCm),
+          )
+        }
+        onSkip={() => setReviewMeasurements(null)}
+        onEditPhotos={editPhotos}
+      />
+    );
+  }
+
+  if (analysis && front) {
+    const detectedType = analysis.status === 'analyzed' ? analysis.detectedGarmentType : null;
+    const detectedOtherGarment = detectedType && detectedType !== 'trousers';
     return (
       <Screen title="Review measurements">
+        {detectedType ? (
+          <AppText variant="label">
+            Detected garment: {detectedType.charAt(0).toUpperCase() + detectedType.slice(1)}
+          </AppText>
+        ) : null}
+        {analysis.status === 'unavailable' ? (
+          <AppText color={colors.inkMuted}>
+            Photo analysis is unavailable. You can still enter your measurements and continue.
+          </AppText>
+        ) : null}
+        {detectedOtherGarment ? (
+          <AppText color={colors.inkMuted}>
+            This form supports trousers only. If your garment is a pair of trousers, enter its
+            measurements below. Otherwise, go back and choose trousers photos.
+          </AppText>
+        ) : null}
         <AppText color={colors.inkMuted}>
-          Prototype estimate. Review and correct these measurements before continuing.
+          {reviewMeasurements === null
+            ? 'Enter all four measurements in centimeters.'
+            : reviewMeasurements
+              ? 'Review and correct the calibrated measurements before continuing.'
+              : 'Review and correct these sample measurements before continuing.'}
         </AppText>
         <MeasurementReview
-          initialMeasurements={estimate}
-          confirmLabel={busy ? 'Saving garment…' : 'Confirm measurements'}
+          initialMeasurements={
+            reviewMeasurements === undefined ? analysis.suggestedCm : reviewMeasurements
+          }
+          confirmLabel={
+            busy
+              ? 'Saving garment…'
+              : detectedOtherGarment
+                ? 'Confirm trousers measurements'
+                : 'Confirm measurements'
+          }
           onConfirm={(measurements) => addGarment(front, measurements)}
           busy={busy}
         />
-        <Button
-          label="Edit photos"
-          variant="secondary"
-          onPress={() => setEstimate(null)}
-          disabled={busy}
-        />
+        <Button label="Edit photos" variant="secondary" onPress={editPhotos} disabled={busy} />
       </Screen>
     );
   }
@@ -167,8 +220,9 @@ export default function NewGarment() {
   return (
     <Screen title="Add garment photos">
       <AppText color={colors.inkMuted}>
-        Lay the pants flat and photograph the full garment from the front and back. Place a standard
-        credit or debit card flat beside the pants in both photos for scale.
+        Lay the garment flat and place a standard credit, debit, or ID card flat beside it on the
+        same surface. Take front and back photos from as directly overhead as possible. Keep the
+        whole garment and card visible in both photos.
       </AppText>
       {(['Front', 'Back'] as const).map((side) => {
         const photo = photos[side];

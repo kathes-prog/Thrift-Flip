@@ -19,7 +19,7 @@ const fields = [
 type Draft = Record<keyof GarmentMeasurements, string>;
 
 interface MeasurementReviewProps {
-  initialMeasurements: GarmentMeasurements;
+  initialMeasurements: GarmentMeasurements | null;
   onConfirm: (measurements: GarmentMeasurements) => void;
   confirmLabel: string;
   busy?: boolean;
@@ -32,10 +32,10 @@ export function MeasurementReview({
   busy,
 }: MeasurementReviewProps) {
   const [draft, setDraft] = useState<Draft>(() => ({
-    waistCm: String(initialMeasurements.waistCm),
-    hipsCm: String(initialMeasurements.hipsCm),
-    fullLengthCm: String(initialMeasurements.fullLengthCm),
-    frontRiseCm: String(initialMeasurements.frontRiseCm),
+    waistCm: String(initialMeasurements?.waistCm ?? ''),
+    hipsCm: String(initialMeasurements?.hipsCm ?? ''),
+    fullLengthCm: String(initialMeasurements?.fullLengthCm ?? ''),
+    frontRiseCm: String(initialMeasurements?.frontRiseCm ?? ''),
   }));
   const [errors, setErrors] = useState<Partial<Draft>>({});
 
