@@ -89,6 +89,11 @@ const specs: PieceSpec[] = [
 /** Approximate pants pieces by scaling the sample rectangles from confirmed measurements. */
 export function makeJeansPieces(
   measurements: Readonly<GarmentMeasurements> = DEFAULT_JEANS_MEASUREMENTS,
+  {
+    sourceId = JEANS_SOURCE_ID,
+    idPrefix = '',
+    color = colors.denimOriginal,
+  }: { sourceId?: FabricPiece['sourceId']; idPrefix?: string; color?: FabricPiece['color'] } = {},
 ): FabricPiece[] {
   const baseline = DEFAULT_JEANS_MEASUREMENTS;
   const waistScale = measurements.waistCm / baseline.waistCm;
@@ -96,7 +101,7 @@ export function makeJeansPieces(
   const lengthScale = measurements.fullLengthCm / baseline.fullLengthCm;
   const riseScale = measurements.frontRiseCm / baseline.frontRiseCm;
 
-  return specs.map(({ w, h, ...spec }) => {
+  return specs.map(({ id: baseId, w, h, ...spec }) => {
     switch (spec.category) {
       case 'waistband':
         w *= waistScale;
@@ -112,13 +117,15 @@ export function makeJeansPieces(
         break;
     }
 
+    const id = `${idPrefix}${baseId}`;
     return {
       ...spec,
-      sourceId: JEANS_SOURCE_ID,
-      originalPieceId: spec.id,
+      id,
+      sourceId,
+      originalPieceId: id,
       polygon: rect(w, h),
       areaCm2: w * h,
-      color: colors.denimOriginal,
+      color,
       position: { x: 0, y: 0 },
       rotationDeg: 0,
       flipped: false,

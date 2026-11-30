@@ -2,13 +2,9 @@
  * Shared fixture: patterns and their guide regions.
  *
  * Region IDs are a contract between the 2D guide (P2) and the 3D skirt (P3).
- * Build plan values: tote 3,580 cm², cropped top 12,500 cm².
- *
- * TODO(skeleton): replace region outlines with the Make prototype's pattern
- * guide coordinates, and fill in the skirt's estimated area and the prepared
- * construction steps. Values marked PLACEHOLDER are not from the build plan.
  */
-import type { Pattern } from '@/model/types';
+import { polygonArea } from '@/geometry/area';
+import type { GuideRegion, Pattern } from '@/model/types';
 
 export const TOTE_ID = 'tote';
 export const CROPPED_TOP_ID = 'cropped-top';
@@ -19,11 +15,10 @@ export const SKIRT_REGION = {
   back: 'skirt-back',
 } as const;
 
-export const patterns: Pattern[] = [
+const guides: Omit<Pattern, 'estimatedAreaCm2'>[] = [
   {
     id: TOTE_ID,
     name: 'Tote bag',
-    estimatedAreaCm2: 3_580,
     canvas: { widthCm: 100, heightCm: 60 },
     guideRegions: [
       // PLACEHOLDER outlines
@@ -35,19 +30,16 @@ export const patterns: Pattern[] = [
   {
     id: CROPPED_TOP_ID,
     name: 'Cropped top',
-    estimatedAreaCm2: 12_500,
     canvas: { widthCm: 140, heightCm: 100 },
     guideRegions: [
-      // PLACEHOLDER outlines
-      { id: 'top-front', label: 'Front bodice', polygon: rectAt(35, 50, 60, 80) },
-      { id: 'top-back', label: 'Back bodice', polygon: rectAt(105, 50, 60, 80) },
+      { id: 'top-front', label: 'Front bodice', polygon: bodiceAt(35, 28, 10) },
+      { id: 'top-back', label: 'Back bodice', polygon: bodiceAt(105, 28, 4) },
     ],
     has3dPreview: false,
   },
   {
     id: SKIRT_ID,
     name: 'Skirt',
-    estimatedAreaCm2: 6_000, // PLACEHOLDER: not in the build plan
     canvas: { widthCm: 120, heightCm: 70 },
     guideRegions: [
       {
@@ -78,6 +70,15 @@ export const patterns: Pattern[] = [
   },
 ];
 
+export function patternAreaCm2(regions: readonly GuideRegion[]): number {
+  return regions.reduce((total, region) => total + polygonArea(region.polygon), 0);
+}
+
+export const patterns: Pattern[] = guides.map((pattern) => ({
+  ...pattern,
+  estimatedAreaCm2: patternAreaCm2(pattern.guideRegions),
+}));
+
 /** Canvas size for Freestyle mode, which has no guide regions. */
 export const FREESTYLE_CANVAS = { widthCm: 120, heightCm: 80 };
 
@@ -93,4 +94,23 @@ function rectAt(cx: number, cy: number, w: number, h: number) {
     { x: cx + w / 2, y: cy + h / 2 },
     { x: cx - w / 2, y: cy + h / 2 },
   ];
+}
+
+/** Approximate sleeveless bodice with tapered sides and angular armholes and neckline. */
+function bodiceAt(centerX: number, shoulderY: number, necklineDepth: number) {
+  const outline = [
+    [-16, 0],
+    [-10, 0],
+    [-7, necklineDepth],
+    [7, necklineDepth],
+    [10, 0],
+    [16, 0],
+    [19, 11],
+    [26, 18],
+    [23, 43],
+    [-23, 43],
+    [-26, 18],
+    [-19, 11],
+  ] as const;
+  return outline.map(([x, y]) => ({ x: centerX + x, y: shoulderY + y }));
 }

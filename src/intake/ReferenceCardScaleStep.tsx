@@ -36,6 +36,7 @@ export function ReferenceCardScaleStep({ photo, onContinue, onSkip, onEditPhotos
   const [crop, setCrop] = useState<ImageCrop | null>(null);
   const [points, setPoints] = useState<Point[]>([]);
   const [message, setMessage] = useState('');
+  const [markerGrabbed, setMarkerGrabbed] = useState(false);
   const drag = useRef<{ index: number; start: Point; touch: Point; moved: boolean } | null>(null);
   const rect = getContainedImageRect(size, crop ?? photo);
   const [first, second] = points;
@@ -44,8 +45,13 @@ export function ReferenceCardScaleStep({ photo, onContinue, onSkip, onEditPhotos
     rect && crop ? points.map((point) => originalToCropDisplayPoint(point, crop, rect)) : [];
   const [marker1, marker2] = markers;
 
-  function resetPoints() {
+  function endDrag() {
     drag.current = null;
+    setMarkerGrabbed(false);
+  }
+
+  function resetPoints() {
+    endDrag();
     setPoints([]);
     setMessage('');
   }
@@ -96,6 +102,7 @@ export function ReferenceCardScaleStep({ photo, onContinue, onSkip, onEditPhotos
         };
       }
     });
+    setMarkerGrabbed(drag.current !== null);
   }
 
   function moveMarker({ nativeEvent }: GestureResponderEvent) {
@@ -114,7 +121,7 @@ export function ReferenceCardScaleStep({ photo, onContinue, onSkip, onEditPhotos
   function releaseMarker(event: GestureResponderEvent) {
     const active = drag.current;
     if (active?.moved) moveMarker(event);
-    drag.current = null;
+    endDrag();
     const { locationX: x, locationY: y } = event.nativeEvent;
     const marker = active && markers[active.index];
     if (!active?.moved && (!marker || distanceBetweenPoints(marker, { x, y }) > MARKER_RADIUS)) {
@@ -123,7 +130,7 @@ export function ReferenceCardScaleStep({ photo, onContinue, onSkip, onEditPhotos
   }
 
   return (
-    <Screen title="Set measurement scale">
+    <Screen title="Set measurement scale" scrollEnabled={!markerGrabbed}>
       <AppText>
         {crop ? 'Tap the two ends of the card’s long edge.' : 'Tap the reference card to zoom in.'}
       </AppText>
@@ -141,9 +148,7 @@ export function ReferenceCardScaleStep({ photo, onContinue, onSkip, onEditPhotos
             onResponderMove={moveMarker}
             onResponderRelease={releaseMarker}
             onResponderTerminationRequest={() => !drag.current}
-            onResponderTerminate={() => {
-              drag.current = null;
-            }}
+            onResponderTerminate={endDrag}
             style={StyleSheet.absoluteFill}
           >
             <View pointerEvents="none" style={StyleSheet.absoluteFill}>

@@ -1,8 +1,17 @@
 /** Shared: checks the demo fixtures match the build plan. Runs now. */
 import { JEANS_TOTAL_CM2, makeJeansPieces } from '@/fixtures/jeans';
-import { CROPPED_TOP_ID, getPattern, SKIRT_ID, SKIRT_REGION, TOTE_ID } from '@/fixtures/patterns';
+import {
+  CROPPED_TOP_ID,
+  getPattern,
+  patternAreaCm2,
+  patterns,
+  SKIRT_ID,
+  SKIRT_REGION,
+  TOTE_ID,
+} from '@/fixtures/patterns';
 import { presets } from '@/fixtures/presets';
 import { makeDemoScrapPiece, makeSecondGarmentPieces } from '@/fixtures/secondGarment';
+import { polygonArea } from '@/geometry/area';
 import { SCHEMA_VERSION } from '@/model/types';
 import { shoelace } from '@/testUtils';
 
@@ -50,23 +59,45 @@ describe('extra materials', () => {
 });
 
 describe('patterns', () => {
-  test('tote and cropped top estimates match the build plan', () => {
-    expect(getPattern(TOTE_ID)?.estimatedAreaCm2).toBe(3_580);
-    expect(getPattern(CROPPED_TOP_ID)?.estimatedAreaCm2).toBe(12_500);
+  test('polygon and pattern area count both polygon windings positively', () => {
+    const polygon = [
+      { x: 0, y: 0 },
+      { x: 3, y: 0 },
+      { x: 0, y: 4 },
+    ];
+    const reversed = [...polygon].reverse();
+    expect(polygonArea(polygon)).toBe(6);
+    expect(polygonArea(reversed)).toBe(6);
+    expect(
+      patternAreaCm2([
+        { id: 'a', label: 'A', polygon },
+        { id: 'b', label: 'B', polygon: reversed },
+      ]),
+    ).toBe(12);
   });
 
-  test('demo arithmetic: 644 short, then 44 short, then cleared by the scrap', () => {
-    const top = 12_500;
-    expect(top - 11_856).toBe(644);
-    expect(top - (11_856 + 600)).toBe(44);
-    expect(11_856 + 900).toBe(12_756);
-    expect(12_756).toBeGreaterThanOrEqual(top);
+  test.each(patterns)('$name estimate equals the sum of its guide polygons', (pattern) => {
+    const area = pattern.guideRegions.reduce(
+      (total, region) => total + shoelace(region.polygon),
+      0,
+    );
+    expect(pattern.estimatedAreaCm2).toBe(area);
+  });
+
+  test('tote and skirt use their existing geometry and the cropped top uses smaller bodices', () => {
+    expect(getPattern(TOTE_ID)?.estimatedAreaCm2).toBe(3_520);
+    expect(getPattern(SKIRT_ID)?.estimatedAreaCm2).toBe(5_280);
+    const top = getPattern(CROPPED_TOP_ID)!;
+    expect(top.guideRegions.map(({ id }) => id)).toEqual(['top-front', 'top-back']);
+    expect(top.estimatedAreaCm2).toBeGreaterThanOrEqual(3_500);
+    expect(top.estimatedAreaCm2).toBeLessThanOrEqual(4_200);
   });
 
   test('skirt has front and back regions with the shared ids', () => {
     const skirt = getPattern(SKIRT_ID);
     expect(skirt?.has3dPreview).toBe(true);
     expect(skirt?.guideRegions.map((r) => r.id)).toEqual([SKIRT_REGION.front, SKIRT_REGION.back]);
+    expect(skirt?.guideRegions.map((r) => r.surface)).toEqual(['front', 'back']);
   });
 });
 

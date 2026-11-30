@@ -11,9 +11,10 @@ interface ScreenProps {
   children: ReactNode;
   /** Set false for screens (like the Studio canvas) that must own their gestures. */
   scroll?: boolean;
+  scrollEnabled?: boolean;
 }
 
-export function Screen({ title, children, scroll = true }: ScreenProps) {
+export function Screen({ title, children, scroll = true, scrollEnabled = true }: ScreenProps) {
   const body = (
     <>
       {title ? (
@@ -27,7 +28,9 @@ export function Screen({ title, children, scroll = true }: ScreenProps) {
   return (
     <SafeAreaView style={styles.safe} edges={['bottom', 'left', 'right']}>
       {scroll ? (
-        <ScrollView contentContainerStyle={styles.content}>{body}</ScrollView>
+        <ScrollView contentContainerStyle={styles.content} scrollEnabled={scrollEnabled}>
+          {body}
+        </ScrollView>
       ) : (
         <>{body}</>
       )}

@@ -42,15 +42,19 @@ export default function PatternLibrary() {
   return (
     <Screen title="Pattern Library">
       <FabricTracker />
+      <AppText color={colors.inkMuted}>Fabric estimates are based on area alone.</AppText>
       {patterns.map((pattern) => {
         const fit = selectPatternFit(project, pattern);
         return (
           <Card key={pattern.id}>
             <AppText variant="heading">{pattern.name}</AppText>
-            <AppText color={colors.inkMuted}>Needs {formatArea(pattern.estimatedAreaCm2)}</AppText>
-            {fit.shortageCm2 > 0 ? (
-              <AppText color={colors.danger}>Short by {formatArea(fit.shortageCm2)}</AppText>
-            ) : null}
+            <AppText color={colors.inkMuted}>Needs {formatArea(fit.requiredCm2)}</AppText>
+            <AppText color={colors.inkMuted}>
+              You have {formatArea(fit.usableCm2)} available
+            </AppText>
+            <AppText variant="bodyStrong" color={fit.eligible ? colors.ink : colors.danger}>
+              {fit.eligible ? 'Enough fabric by area' : `Need ${formatArea(fit.shortageCm2)} more`}
+            </AppText>
             <Button
               label="Use this pattern"
               variant="secondary"
@@ -63,14 +67,14 @@ export default function PatternLibrary() {
         );
       })}
       <Button
-        label="Add garment"
+        label="Add garment to Fabric Bank"
         icon="add"
         variant="secondary"
         disabled={garmentLimitReached}
         onPress={() => router.push({ pathname: '/new-garment', params: { from: 'materials' } })}
       />
       <Button
-        label="Add scrap"
+        label="Add scrap to Fabric Bank"
         icon="scrap"
         variant="secondary"
         onPress={() => setAddingScrap(true)}

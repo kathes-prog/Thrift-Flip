@@ -1,41 +1,29 @@
-/**
- * Owner: P1. Placed in the Studio by P2 and shown on the Pattern Library.
- * Must reflect add/store/restore/discard within one second (it re-renders
- * from project state, so this holds as long as selectors stay cheap).
- */
-import { StyleSheet, View } from 'react-native';
-
 import { AppText } from '@/components/AppText';
 import { Card } from '@/components/Card';
 import { formatArea } from '@/model/units';
-import { selectTracker } from '@/state/selectors';
+import { selectFabricBankSources, selectTracker } from '@/state/selectors';
 import { useProject } from '@/state/ProjectContext';
 import { colors } from '@/theme';
 
 export function FabricTracker() {
   const { project } = useProject();
-  const t = selectTracker(project);
-  const rows: [string, string][] = [
-    ['Recovered', formatArea(t.recoveredCm2)],
-    ['Used', `${formatArea(t.usedCm2)} · ${Math.round(t.percentUsed)}%`],
-    ['Available', formatArea(t.availableCm2)],
-    ['Stored', formatArea(t.storedCm2)],
-  ];
-  if (t.discardedCm2 > 0) rows.push(['Discarded', formatArea(t.discardedCm2)]);
+  const { availableCm2 } = selectTracker(project);
+  const sources = selectFabricBankSources(project);
+  const pieceCount = sources.reduce((total, source) => total + source.availablePieces, 0);
 
   return (
     <Card>
-      <AppText variant="heading">Fabric tracker</AppText>
-      {rows.map(([label, value]) => (
-        <View key={label} style={styles.row}>
-          <AppText color={colors.inkMuted}>{label}</AppText>
-          <AppText variant="bodyStrong">{value}</AppText>
-        </View>
+      <AppText variant="heading">Fabric Bank</AppText>
+      <AppText variant="bodyStrong">
+        {formatArea(availableCm2)} available across {pieceCount}{' '}
+        {pieceCount === 1 ? 'piece' : 'pieces'}
+      </AppText>
+      {sources.map(({ id, displayName, availablePieces, availableCm2: sourceArea }) => (
+        <AppText key={id} color={colors.inkMuted}>
+          {displayName} · {availablePieces} available {availablePieces === 1 ? 'piece' : 'pieces'} ·{' '}
+          {formatArea(sourceArea)}
+        </AppText>
       ))}
     </Card>
   );
 }
-
-const styles = StyleSheet.create({
-  row: { flexDirection: 'row', justifyContent: 'space-between' },
-});

@@ -1,15 +1,18 @@
-/** Owner: P1. Original pants photo intake and measurement review. */
+/** Owner: P1. Trouser photo intake and measurement review. */
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Alert, Image, StyleSheet } from 'react-native';
+import { ActivityIndicator, Alert, Image, StyleSheet } from 'react-native';
 
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { Screen } from '@/components/Screen';
-import { jeansSource, makeJeansPieces } from '@/fixtures/jeans';
-import { makeSecondGarmentPieces, secondGarmentSource } from '@/fixtures/secondGarment';
-import { analyzeGarmentPhotos, type GarmentPhotoAnalysis } from '@/intake/garmentAnalysis';
+import {
+  analyzeGarmentPhotos,
+  getTrouserReviewMeasurements,
+  makeMeasuredTrouserGarment,
+  type GarmentPhotoAnalysis,
+} from '@/intake/garmentAnalysis';
 import { MeasurementReview } from '@/intake/MeasurementReview';
 import {
   CameraPermissionError,
@@ -31,10 +34,10 @@ export default function NewGarment() {
   const { from } = useLocalSearchParams<{ from?: string }>();
   const { project, dispatch } = useProject();
   const [photos, setPhotos] = useState<Partial<Record<PhotoSide, PickedPhoto>>>({});
-  const [supplementalPhoto, setSupplementalPhoto] = useState<PickedPhoto | null>(null);
   const [analysis, setAnalysis] = useState<GarmentPhotoAnalysis | null>(null);
   const [reviewMeasurements, setReviewMeasurements] = useState<GarmentMeasurements | null>();
   const [busy, setBusy] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
   const actionInProgress = useRef(false);
   const hasOriginal = project.sources.some((source) => source.type === 'original-garment');
   const garmentLimitReached = project.sources.some(
@@ -60,14 +63,13 @@ export default function NewGarment() {
     }
   }
 
-  function choosePhoto(method: PhotoMethod, side?: PhotoSide) {
+  function choosePhoto(method: PhotoMethod, side: PhotoSide) {
     const camera = method === 'camera';
     return runAction(
       async () => {
         const selected = await (camera ? takePhoto() : pickPhoto());
         if (!selected) return;
-        if (side) setPhotos((current) => ({ ...current, [side]: selected }));
-        else setSupplementalPhoto(selected);
+        setPhotos((current) => ({ ...current, [side]: selected }));
       },
       camera ? 'Could not take a photo' : 'Could not choose a photo',
       camera
@@ -80,7 +82,12 @@ export default function NewGarment() {
     if (!front || !back) return;
     return runAction(
       async () => {
-        setAnalysis(await analyzeGarmentPhotos(front, back));
+        setAnalyzing(true);
+        try {
+          setAnalysis(await analyzeGarmentPhotos(front, back));
+        } finally {
+          setAnalyzing(false);
+        }
       },
       'Could not analyze the photos',
       'Try analyzing again or replace a photo.',
@@ -92,17 +99,14 @@ export default function NewGarment() {
     setReviewMeasurements(undefined);
   }
 
-  function addGarment(photo: PickedPhoto, measurements?: GarmentMeasurements) {
+  function addGarment(photo: PickedPhoto, measurements: GarmentMeasurements) {
+    if (!analysis) return;
     return runAction(
       async () => {
         const photoPath = await copyPhotoToDocuments(photo.uri);
-        const source = measurements
-          ? { ...jeansSource, photoPath, measurements }
-          : { ...secondGarmentSource, photoPath };
-        const pieces = measurements ? makeJeansPieces(measurements) : makeSecondGarmentPieces();
-        dispatch({ type: 'ADD_GARMENT', source, pieces });
+        const garment = makeMeasuredTrouserGarment(photoPath, measurements, analysis, hasOriginal);
+        dispatch({ type: 'ADD_GARMENT', ...garment });
         setPhotos({});
-        setSupplementalPhoto(null);
         editPhotos();
         if (from === 'materials') router.back();
         else router.push('/garment-map');
@@ -120,32 +124,15 @@ export default function NewGarment() {
     );
   }
 
-  if (hasOriginal) {
+  if (analyzing) {
     return (
-      <Screen title="Add Garment">
-        <AppText color={colors.inkMuted}>
-          Sample analysis uses a preset inventory for the garment you photograph.
-        </AppText>
+      <Screen title="Analyzing your garment…">
         <Card>
-          {supplementalPhoto ? (
-            <PhotoPreview photo={supplementalPhoto} label="Selected garment photo" />
-          ) : (
-            <AppText color={colors.inkMuted}>Choose a photo to analyze your garment.</AppText>
-          )}
-          <Button
-            label={supplementalPhoto ? 'Change photo' : 'Choose photo'}
-            icon="photo"
-            variant="secondary"
-            onPress={() => choosePhoto('library')}
-            disabled={busy}
-          />
+          <ActivityIndicator size="large" color={colors.ink} />
+          <AppText accessibilityLiveRegion="polite" color={colors.inkMuted}>
+            Identifying the garment and measuring usable fabric.
+          </AppText>
         </Card>
-        <Button
-          label="Analyze garment"
-          icon="garment"
-          onPress={() => supplementalPhoto && addGarment(supplementalPhoto)}
-          disabled={!supplementalPhoto || busy}
-        />
       </Screen>
     );
   }
@@ -171,6 +158,11 @@ export default function NewGarment() {
   }
 
   if (analysis && front) {
+    const initialMeasurements = getTrouserReviewMeasurements(
+      analysis,
+      reviewMeasurements,
+      hasOriginal,
+    );
     const detectedType = analysis.status === 'analyzed' ? analysis.detectedGarmentType : null;
     const detectedOtherGarment = detectedType && detectedType !== 'trousers';
     return (
@@ -192,16 +184,14 @@ export default function NewGarment() {
           </AppText>
         ) : null}
         <AppText color={colors.inkMuted}>
-          {reviewMeasurements === null
+          {initialMeasurements === null
             ? 'Enter all four measurements in centimeters.'
             : reviewMeasurements
               ? 'Review and correct the calibrated measurements before continuing.'
               : 'Review and correct these sample measurements before continuing.'}
         </AppText>
         <MeasurementReview
-          initialMeasurements={
-            reviewMeasurements === undefined ? analysis.suggestedCm : reviewMeasurements
-          }
+          initialMeasurements={initialMeasurements}
           confirmLabel={
             busy
               ? 'Saving garment…'
@@ -218,7 +208,7 @@ export default function NewGarment() {
   }
 
   return (
-    <Screen title="Add garment photos">
+    <Screen title={hasOriginal ? 'Add another pair of trousers' : 'Add garment photos'}>
       <AppText color={colors.inkMuted}>
         Lay the garment flat and place a standard credit, debit, or ID card flat beside it on the
         same surface. Take front and back photos from as directly overhead as possible. Keep the

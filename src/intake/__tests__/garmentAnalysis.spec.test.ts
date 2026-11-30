@@ -1,8 +1,16 @@
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
-import { DEFAULT_JEANS_MEASUREMENTS } from '@/fixtures/jeans';
-import { analyzeGarmentPhotos } from '@/intake/garmentAnalysis';
+import { DEFAULT_JEANS_MEASUREMENTS, JEANS_SOURCE_ID, makeJeansPieces } from '@/fixtures/jeans';
+import { demoScrapSource, SECOND_SOURCE_ID, secondGarmentSource } from '@/fixtures/secondGarment';
+import {
+  analyzeGarmentPhotos,
+  getTrouserReviewMeasurements,
+  makeMeasuredTrouserGarment,
+} from '@/intake/garmentAnalysis';
 import { validateGarmentMeasurements } from '@/intake/garmentMeasurements';
+import { rect } from '@/model/units';
+import { selectFabricBankSources, selectTracker } from '@/state/selectors';
+import { applyAll, preset } from '@/testUtils';
 
 jest.mock('expo-image-manipulator', () => ({
   ImageManipulator: { manipulate: jest.fn() },
@@ -200,6 +208,113 @@ test('preserves a non-trouser classification with a manual centimeter baseline',
     rawAnalysis: { garmentType: 'short sleeve top', measurementsPx: {} },
     suggestedCm: DEFAULT_JEANS_MEASUREMENTS,
   });
+});
+
+test.each([
+  [false, JEANS_SOURCE_ID, 'original-garment'],
+  [true, SECOND_SOURCE_ID, 'additional-garment'],
+] as const)(
+  'confirmed real trousers (additional: %s) are saved as a real garment',
+  async (additional, id, type) => {
+    mockTailor(
+      report('trousers', {
+        waist: { distance: 300 },
+        hips: { distance: 400 },
+        'full length': { distance: 800 },
+        'front rise': { distance: 260 },
+      }),
+    );
+    const analysis = await analyzeGarmentPhotos(front, back);
+    const measurements = { waistCm: 68, hipsCm: 104, fullLengthCm: 104, frontRiseCm: 31 };
+    const { source, pieces } = makeMeasuredTrouserGarment(
+      'images/front.jpg',
+      measurements,
+      analysis,
+      additional,
+    );
+    expect(source).toMatchObject({
+      id,
+      type,
+      photoPath: 'images/front.jpg',
+      measurements,
+      isSampleAnalysis: false,
+    });
+    expect(pieces).toHaveLength(10);
+    expect(
+      pieces.every((piece) => piece.sourceId === id && piece.originalPieceId === piece.id),
+    ).toBe(true);
+  },
+);
+
+test.each(['sample', 'unavailable'] as const)(
+  'confirmed %s analysis keeps the sample label',
+  (status) => {
+    const measurements = { ...DEFAULT_JEANS_MEASUREMENTS };
+    expect(
+      makeMeasuredTrouserGarment(
+        'images/front.jpg',
+        measurements,
+        {
+          status,
+          suggestedCm: measurements,
+        },
+        false,
+      ).source.isSampleAnalysis,
+    ).toBe(true);
+  },
+);
+
+test('unavailable additional analysis starts blank and confirmed measurements determine its bank inventory', async () => {
+  mockResponse({ status: 'active' });
+  mockResponse({ error: 'Setup unavailable' }, 500);
+  const analysis = await analyzeGarmentPhotos(front, back);
+  expect(analysis.status).toBe('unavailable');
+  expect(getTrouserReviewMeasurements(analysis, undefined, true)).toBeNull();
+  expect(validateGarmentMeasurements({}).ok).toBe(false);
+
+  const confirmed = validateGarmentMeasurements({
+    waistCm: '120',
+    hipsCm: '108',
+    fullLengthCm: '100',
+    frontRiseCm: '28',
+  });
+  if (!confirmed.ok) throw new Error('Expected valid manual measurements');
+  const garment = makeMeasuredTrouserGarment(
+    'images/second.jpg',
+    confirmed.measurements,
+    analysis,
+    true,
+  );
+  expect(garment.source).toMatchObject({
+    displayName: 'Additional garment',
+    shade: secondGarmentSource.shade,
+    measurements: confirmed.measurements,
+    isSampleAnalysis: true,
+  });
+  const originals = makeJeansPieces();
+  const originalIds = new Set(originals.map(({ id }) => id));
+  expect(new Set(garment.pieces.map(({ id }) => id)).size).toBe(10);
+  expect(
+    garment.pieces.every(
+      ({ id, color }) => !originalIds.has(id) && color === secondGarmentSource.shade,
+    ),
+  ).toBe(true);
+  expect(garment.pieces.map(({ category }) => category)).toEqual(
+    originals.map(({ category }) => category),
+  );
+  expect(garment.pieces.find(({ category }) => category === 'waistband')).toMatchObject({
+    id: 'src-second-jeans-waistband',
+    polygon: rect(120, 4),
+    areaCm2: 480,
+  });
+
+  const project = applyAll(preset('jeans-scrap'), { type: 'ADD_GARMENT', ...garment });
+  expect(selectFabricBankSources(project)).toEqual([
+    expect.objectContaining({ id: JEANS_SOURCE_ID, availablePieces: 10, availableCm2: 11_856 }),
+    expect.objectContaining({ id: demoScrapSource.id, availablePieces: 1, availableCm2: 900 }),
+    expect.objectContaining({ id: SECOND_SOURCE_ID, availablePieces: 10, availableCm2: 11_952 }),
+  ]);
+  expect(selectTracker(project).availableCm2).toBe(24_708);
 });
 
 test.each([
