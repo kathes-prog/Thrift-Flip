@@ -1,17 +1,17 @@
 /**
  * Owner: P1 (materials and tracking).
  *
- * Everything shown in the fabric tracker and the pattern warning is DERIVED
+ * Everything shown in the Fabric Bank and the pattern warning is derived
  * here from project state. Never store these numbers in the project.
  *
  * Build plan rules:
- * - recovered  = sum of original piece areas from all garments + scraps.
+ * - recovered  = sum of all physical piece areas from garments and scraps.
  *                A cut never adds area (fragments sum to their parent).
  * - used       = pieces on the canvas.
  * - available  = pieces in the tray + stored (stored also reported on its own).
  * - discarded  = pieces marked discarded.
  * - percentUsed = used / recovered × 100, or 0 when recovered is 0.
- * - shortage   = max(0, pattern estimate − (recovered − discarded)).
+ * - shortage   = max(0, pattern estimate − available).
  */
 import type { Pattern, Project } from '@/model/types';
 import type { Cm2 } from '@/model/units';
@@ -31,6 +31,25 @@ export interface PatternFit {
   usableCm2: Cm2;
   shortageCm2: Cm2;
   eligible: boolean;
+}
+
+export function selectFabricBankSources(project: Project) {
+  const summaries = project.sources.map(({ id, displayName }) => ({
+    id,
+    displayName,
+    availablePieces: 0,
+    availableCm2: 0,
+  }));
+  const byId = new Map(summaries.map((summary) => [summary.id, summary]));
+
+  for (const { sourceId, areaCm2, status } of project.pieces) {
+    if (status !== 'tray' && status !== 'stored') continue;
+    const summary = byId.get(sourceId);
+    if (!summary) continue;
+    summary.availablePieces += 1;
+    summary.availableCm2 += areaCm2;
+  }
+  return summaries;
 }
 
 export function selectTracker(project: Project): TrackerTotals {
@@ -69,9 +88,8 @@ export function selectTracker(project: Project): TrackerTotals {
 }
 
 export function selectPatternFit(project: Project, pattern: Pattern): PatternFit {
-  const { recoveredCm2, discardedCm2 } = selectTracker(project);
+  const { availableCm2: usableCm2 } = selectTracker(project);
   const requiredCm2 = pattern.estimatedAreaCm2;
-  const usableCm2 = recoveredCm2 - discardedCm2;
   const shortageCm2 = Math.max(0, requiredCm2 - usableCm2);
 
   return {

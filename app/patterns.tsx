@@ -34,6 +34,9 @@ const SKETCHES: Record<string, string> = {
   tote: 'M8 20h32l-3 24H11z M17 20c0-12 14-12 14 0',
   'cropped-top': 'M10 8h8l3 4h6l3-4h8l6 12-6 2v14H10V22l-6-2z',
   skirt: 'M16 6h16l10 36H6z M16 12h16',
+  'bucket-hat': 'M8 29l5-16q11-6 22 0l5 16 5 8q-21 8-42 0z M8 29q16 6 32 0',
+  'shoulder-bag': 'M8 24h32v17H8z M8 26l16 9 16-9 M12 24C12 2 36 2 36 24 M22 33h4v4h-4z',
+  shorts: 'M9 8h30l3 30H28l-4-12-4 12H6z M9 14h30 M24 14v12',
 };
 
 function PatternSketch({ id, color }: { id: string; color: string }) {
@@ -70,6 +73,9 @@ export default function PatternLibrary() {
   return (
     <Screen title="Pick a pattern" highlight="pattern">
       <FabricTracker />
+      <AppText variant="caption" color={colors.inkMuted}>
+        Fabric estimates are based on area alone.
+      </AppText>
 
       {patterns.map((pattern, i) => {
         const fit = selectPatternFit(project, pattern);
@@ -94,13 +100,14 @@ export default function PatternLibrary() {
                 <AppText style={[text.heading, styles.name]} color={fg}>
                   {pattern.name.toUpperCase()}
                 </AppText>
-                <AppText color={fg}>needs {formatArea(pattern.estimatedAreaCm2)}</AppText>
+                <AppText color={fg}>Needs {formatArea(fit.requiredCm2)}</AppText>
+                <AppText color={fg}>You have {formatArea(fit.usableCm2)} available</AppText>
                 {pattern.has3dPreview || (!short && fit.usableCm2 > 0) ? (
                   <View style={styles.tags}>
                     {pattern.has3dPreview ? (
                       <TapeLabel tone="highlight">3D PREVIEW</TapeLabel>
                     ) : null}
-                    {!short && fit.usableCm2 > 0 ? <TapeLabel>✓ FITS</TapeLabel> : null}
+                    {!short ? <TapeLabel>ENOUGH BY AREA</TapeLabel> : null}
                   </View>
                 ) : null}
               </View>
@@ -112,7 +119,7 @@ export default function PatternLibrary() {
             </View>
             {short ? (
               <>
-                <AppText color={colors.inkInverse}>Add more fabric to unlock it:</AppText>
+                <AppText color={colors.inkInverse}>Need {formatArea(fit.shortageCm2)} more</AppText>
                 <View style={styles.fixRow}>
                   <View style={styles.fix}>
                     <Button label="+ Scrap" variant="highlight" onPress={addScrap} />
@@ -169,7 +176,7 @@ export default function PatternLibrary() {
         </View>
       </View>
       <AppText variant="caption" color={colors.inkMuted}>
-        One extra garment per project. Scraps are measured rectangles.
+        Add a garment or measured scrap to the Fabric Bank. One extra garment per project.
       </AppText>
     </Screen>
   );

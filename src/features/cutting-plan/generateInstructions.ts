@@ -1,5 +1,7 @@
 import { FREESTYLE_CANVAS, getPattern } from '@/fixtures/patterns';
 import { pieceToDesign } from '@/geometry/transform';
+import { pointInPolygon } from '@/geometry/hitTest';
+import { TOTE_ID } from '@/fixtures/patterns';
 import type { FabricPiece, Project } from '@/model/types';
 import { colorDiagram, layoutDiagram, polyBox, type Diagram, type Pt } from './diagram';
 import { len, sz } from './format';
@@ -258,8 +260,19 @@ export function generateInstructions(project: Project): InstructionStep[] {
   );
 
   if (pattern && garment) {
-    const front = byPosition.filter((p) => p.position.x < splitX);
-    const back = byPosition.filter((p) => p.position.x >= splitX);
+    const sorted = [...canvasPieces].sort(
+      (a, b) => a.position.x - b.position.x || a.position.y - b.position.y,
+    );
+    const strapRegions =
+      pattern.id === TOTE_ID
+        ? pattern.guideRegions.filter(({ id }) => id.startsWith('tote-strap-'))
+        : [];
+    const straps = sorted.filter(({ position }) =>
+      strapRegions.some(({ polygon }) => pointInPolygon(position, polygon)),
+    );
+    const panels = sorted.filter((piece) => !straps.includes(piece));
+    const front = panels.filter((p) => p.position.x < splitX);
+    const back = panels.filter((p) => p.position.x >= splitX);
     if (front.length > 0) {
       steps.push({
         id: 'place-front',
@@ -286,6 +299,15 @@ export function generateInstructions(project: Project): InstructionStep[] {
           minY: 0,
           maxY: canvas.heightCm,
         }),
+      });
+    }
+
+    if (straps.length > 0) {
+      steps.push({
+        id: 'place-straps',
+        title: 'Lay out the tote straps',
+        description: `Use the strap guides at the top of the layout. Measure from the layout's left edge and top edge:\n${straps.map((p) => placementLine(p, 0, 'layout')).join('\n')}`,
+        type: 'place',
       });
     }
 

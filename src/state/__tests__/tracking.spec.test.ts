@@ -5,9 +5,14 @@
 import { jeansSource, makeJeansPieces } from '@/fixtures/jeans';
 import { CROPPED_TOP_ID, getPattern, TOTE_ID } from '@/fixtures/patterns';
 import { emptyProject } from '@/fixtures/presets';
-import { makeSecondGarmentPieces, secondGarmentSource } from '@/fixtures/secondGarment';
+import {
+  demoScrapSource,
+  makeDemoScrapPiece,
+  makeSecondGarmentPieces,
+  secondGarmentSource,
+} from '@/fixtures/secondGarment';
 import type { Project } from '@/model/types';
-import { selectPatternFit, selectTracker } from '@/state/selectors';
+import { selectFabricBankSources, selectPatternFit, selectTracker } from '@/state/selectors';
 import { applyAll, preset } from '@/testUtils';
 
 const top = getPattern(CROPPED_TOP_ID)!;
@@ -62,20 +67,81 @@ describe('P1 · tracker and shortage', () => {
     expect(t.percentUsed).toBe(0);
   });
 
-  test('tote is eligible; cropped top is 644 cm² short', () => {
+  test('all-tray jeans have enough area for the tote and cropped top', () => {
     const p = preset('jeans');
     expect(selectPatternFit(p, tote)).toMatchObject({ eligible: true, shortageCm2: 0 });
-    expect(selectPatternFit(p, top)).toMatchObject({ eligible: false, shortageCm2: 644 });
-  });
-
-  test('second garment leaves the cropped top 44 cm² short', () => {
-    expect(selectPatternFit(preset('jeans-second'), top).shortageCm2).toBe(44);
-  });
-
-  test('the 30 × 30 cm scrap raises the total to 12,756 and clears the warning', () => {
-    const p = preset('jeans-scrap');
-    expect(selectTracker(p).recoveredCm2).toBe(12_756);
     expect(selectPatternFit(p, top)).toMatchObject({ eligible: true, shortageCm2: 0 });
+  });
+
+  test('pattern availability excludes canvas and discarded fabric, and includes stored fabric', () => {
+    const placed = applyAll(
+      preset('jeans'),
+      ...['jeans-front-leg-l', 'jeans-back-leg-l', 'jeans-back-leg-r'].map((pieceId) => ({
+        type: 'PLACE_PIECE' as const,
+        pieceId,
+        position: { x: 0, y: 0 },
+      })),
+    );
+    const discarded = applyAll(placed, { type: 'DISCARD_PIECE', pieceId: 'jeans-belt-loops' });
+    expect(selectPatternFit(discarded, tote)).toMatchObject({
+      usableCm2: 4_028,
+      shortageCm2: 1_732,
+      eligible: false,
+    });
+    const stored = applyAll(discarded, { type: 'STORE_PIECE', pieceId: 'jeans-back-leg-l' });
+    expect(selectPatternFit(stored, tote)).toMatchObject({
+      usableCm2: 6_588,
+      shortageCm2: 0,
+      eligible: true,
+    });
+    const withScrap = applyAll(discarded, {
+      type: 'ADD_SCRAP',
+      source: demoScrapSource,
+      piece: makeDemoScrapPiece(),
+    });
+    expect(selectPatternFit(withScrap, tote)).toMatchObject({
+      usableCm2: 4_928,
+      shortageCm2: 832,
+      eligible: false,
+    });
+  });
+
+  test('Fabric Bank summarizes available pieces across both garments and scraps', () => {
+    const p = applyAll(
+      preset('jeans-second'),
+      { type: 'ADD_SCRAP', source: demoScrapSource, piece: makeDemoScrapPiece() },
+      { type: 'PLACE_PIECE', pieceId: pocket, position: { x: 0, y: 0 } },
+      { type: 'PLACE_PIECE', pieceId: 'second-panel', position: { x: 0, y: 0 } },
+      { type: 'STORE_PIECE', pieceId: 'second-panel' },
+      { type: 'DISCARD_PIECE', pieceId: 'second-pocket' },
+    );
+    expect(selectFabricBankSources(p)).toEqual([
+      {
+        id: jeansSource.id,
+        displayName: jeansSource.displayName,
+        availablePieces: 9,
+        availableCm2: 11_606,
+      },
+      {
+        id: secondGarmentSource.id,
+        displayName: secondGarmentSource.displayName,
+        availablePieces: 1,
+        availableCm2: 400,
+      },
+      {
+        id: demoScrapSource.id,
+        displayName: demoScrapSource.displayName,
+        availablePieces: 1,
+        availableCm2: 900,
+      },
+    ]);
+    expect(selectTracker(p)).toMatchObject({
+      recoveredCm2: 13_356,
+      availableCm2: 12_906,
+      usedCm2: 250,
+      storedCm2: 400,
+      discardedCm2: 200,
+    });
   });
 
   test('percent used is 0 when nothing is recovered', () => {

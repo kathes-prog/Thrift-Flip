@@ -28,6 +28,8 @@ interface ScreenProps {
   footer?: ReactNode;
   /** Set false for screens (like the Studio canvas) that must own their gestures. */
   scroll?: boolean;
+  /** Temporarily lock scrolling without replacing the scroll view. */
+  scrollEnabled?: boolean;
 }
 
 /** Height of the native stack header's bar, below the status bar. */
@@ -35,7 +37,15 @@ const HEADER_HEIGHT = 44;
 /** Headlines may grow with the iOS text size, but only this far. */
 export const TITLE_MAX_SCALE = 1.15;
 
-export function Screen({ title, highlight, kicker, children, footer, scroll = true }: ScreenProps) {
+export function Screen({
+  title,
+  highlight,
+  kicker,
+  children,
+  footer,
+  scroll = true,
+  scrollEnabled = true,
+}: ScreenProps) {
   const insets = useSafeAreaInsets();
   const topBar = insets.top + HEADER_HEIGHT;
   const bottom = footer ? spacing.md : insets.bottom + spacing.xl;
@@ -51,7 +61,11 @@ export function Screen({ title, highlight, kicker, children, footer, scroll = tr
     <View style={styles.safe}>
       <PaperBackground />
       {scroll ? (
-        <ScrollView style={styles.flex} contentContainerStyle={contentStyle}>
+        <ScrollView
+          style={styles.flex}
+          contentContainerStyle={contentStyle}
+          scrollEnabled={scrollEnabled}
+        >
           {body}
         </ScrollView>
       ) : (
