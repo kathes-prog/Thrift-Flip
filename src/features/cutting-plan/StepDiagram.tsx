@@ -12,7 +12,9 @@ export function StepDiagram({ diagram }: { diagram: Diagram }) {
   const aspect = Math.min(2.4, Math.max(0.5, v.w / v.h));
 
   return (
-    <View style={[styles.frame, { maxWidth: Math.round(MAX_HEIGHT * aspect), aspectRatio: aspect }]}>
+    <View
+      style={[styles.frame, { maxWidth: Math.round(MAX_HEIGHT * aspect), aspectRatio: aspect }]}
+    >
       <Svg width="100%" height="100%" viewBox={`${v.x} ${v.y} ${v.w} ${v.h}`}>
         {diagram.lines
           .filter((l) => l.under)
@@ -40,18 +42,18 @@ export function StepDiagram({ diagram }: { diagram: Diagram }) {
         {diagram.lines
           .filter((l) => !l.under)
           .map((l, i) => (
-          <Line
-            key={`l${i}`}
-            x1={l.from.x}
-            y1={l.from.y}
-            x2={l.to.x}
-            y2={l.to.y}
-            stroke={l.color}
-            strokeWidth={(l.width ?? 0.8) * u}
-            strokeDasharray={l.dashed ? `${3 * u},${2 * u}` : undefined}
-            strokeLinecap="butt"
-          />
-        ))}
+            <Line
+              key={`l${i}`}
+              x1={l.from.x}
+              y1={l.from.y}
+              x2={l.to.x}
+              y2={l.to.y}
+              stroke={l.color}
+              strokeWidth={(l.width ?? 0.8) * u}
+              strokeDasharray={l.dashed ? `${3 * u},${2 * u}` : undefined}
+              strokeLinecap="butt"
+            />
+          ))}
         {diagram.labels.map((t, i) => {
           const size = (t.size ?? 4.4) * u;
           return (

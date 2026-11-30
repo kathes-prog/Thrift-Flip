@@ -84,7 +84,12 @@ function dim(d: Diagram, a: Pt, b: Pt, text: string, side: Side) {
     d.lines.push(
       horizontal
         ? { from: { x: p.x, y: p.y - tick }, to: { x: p.x, y: p.y + tick }, color: INK, width: 0.6 }
-        : { from: { x: p.x - tick, y: p.y }, to: { x: p.x + tick, y: p.y }, color: INK, width: 0.6 },
+        : {
+            from: { x: p.x - tick, y: p.y },
+            to: { x: p.x + tick, y: p.y },
+            color: INK,
+            width: 0.6,
+          },
     );
   }
   const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
@@ -168,8 +173,7 @@ export function cutDiagram(o: {
     (o.ends ?? []).forEach((e, i) => {
       const p = pts[i];
       if (!p) return;
-      if (e.edge === 'top')
-        dim(d, { x: 0, y: -off }, { x: p.x, y: -off }, sz(e.offset), 'above');
+      if (e.edge === 'top') dim(d, { x: 0, y: -off }, { x: p.x, y: -off }, sz(e.offset), 'above');
       else if (e.edge === 'bottom')
         dim(d, { x: 0, y: h + off }, { x: p.x, y: h + off }, sz(e.offset), 'below');
       else if (e.edge === 'left')
@@ -254,7 +258,13 @@ export function stitchDiagram(o: {
     if (start > 0.05)
       dim(d, { x: -off, y: A.minY - U.minY }, { x: -off, y: lo - U.minY }, sz(start), 'left');
     if (overlap > 0.05)
-      dim(d, { x: loX - U.minX, y: -off }, { x: hiX - U.minX, y: -off }, `${sz(overlap)} overlap`, 'above');
+      dim(
+        d,
+        { x: loX - U.minX, y: -off },
+        { x: hiX - U.minX, y: -off },
+        `${sz(overlap)} overlap`,
+        'above',
+      );
     dim(d, { x: Uw + off, y: lo - U.minY }, { x: Uw + off, y: hi - U.minY }, sz(hi - lo), 'right');
   } else if (horizontal) {
     const lo = Math.max(A.minX, B.minX);
@@ -268,7 +278,13 @@ export function stitchDiagram(o: {
     if (start > 0.05)
       dim(d, { x: A.minX - U.minX, y: -off }, { x: lo - U.minX, y: -off }, sz(start), 'above');
     if (overlap > 0.05)
-      dim(d, { x: -0.17 * S, y: loY - U.minY }, { x: -0.17 * S, y: hiY - U.minY }, `${sz(overlap)} overlap`, 'left');
+      dim(
+        d,
+        { x: -0.17 * S, y: loY - U.minY },
+        { x: -0.17 * S, y: hiY - U.minY },
+        `${sz(overlap)} overlap`,
+        'left',
+      );
     dim(d, { x: lo - U.minX, y: Uh + off }, { x: hi - U.minX, y: Uh + off }, sz(hi - lo), 'below');
   }
 
@@ -317,11 +333,21 @@ export function layoutDiagram(o: {
   const step = 4 * 2.54;
   for (let x = step, i = 1; x < w; x += step, i++) {
     d.lines.push({ from: { x, y: 0 }, to: { x, y: h }, color: GRID, width: 0.4, under: true });
-    d.labels.push({ at: { x, y: -0.04 * S }, text: inchNumber(i * step), anchor: 'middle', size: 3.2 });
+    d.labels.push({
+      at: { x, y: -0.04 * S },
+      text: inchNumber(i * step),
+      anchor: 'middle',
+      size: 3.2,
+    });
   }
   for (let y = step, i = 1; y < h; y += step, i++) {
     d.lines.push({ from: { x: 0, y }, to: { x: w, y }, color: GRID, width: 0.4, under: true });
-    d.labels.push({ at: { x: -0.02 * S, y }, text: inchNumber(i * step), anchor: 'end', size: 3.2 });
+    d.labels.push({
+      at: { x: -0.02 * S, y },
+      text: inchNumber(i * step),
+      anchor: 'end',
+      size: 3.2,
+    });
   }
   d.labels.push({ at: { x: -0.02 * S, y: -0.04 * S }, text: 'in', anchor: 'end', size: 3.2 });
 
@@ -346,11 +372,7 @@ export function layoutDiagram(o: {
 // ---------------------------------------------------------------------------
 // Colour: the piece before and after.
 
-export function colorDiagram(o: {
-  polygon: readonly Pt[];
-  from: string;
-  to: string;
-}): Diagram {
+export function colorDiagram(o: { polygon: readonly Pt[]; from: string; to: string }): Diagram {
   const box = polyBox(o.polygon);
   if (!box) return blank(0, 0, 10, 10, 0.1);
   const w = box.maxX - box.minX;
@@ -364,14 +386,29 @@ export function colorDiagram(o: {
   d.shapes.push({ points: left, fill: o.from, opacity: 0.95, stroke: INK });
   d.shapes.push({ points: right, fill: o.to, opacity: 0.95, stroke: INK });
   d.labels.push({ at: { x: w / 2, y: h + 0.1 * S }, text: 'BEFORE', anchor: 'middle', size: 4 });
-  d.labels.push({ at: { x: w + gap + w / 2, y: h + 0.1 * S }, text: 'AFTER', anchor: 'middle', size: 4 });
+  d.labels.push({
+    at: { x: w + gap + w / 2, y: h + 0.1 * S },
+    text: 'AFTER',
+    anchor: 'middle',
+    size: 4,
+  });
   const ay = h / 2;
   const ax1 = w + 0.06 * S;
   const ax2 = w + gap - 0.06 * S;
   const head = 2.5 * u;
   d.lines.push({ from: { x: ax1, y: ay }, to: { x: ax2, y: ay }, color: INK, width: 0.8 });
-  d.lines.push({ from: { x: ax2 - head, y: ay - head }, to: { x: ax2, y: ay }, color: INK, width: 0.8 });
-  d.lines.push({ from: { x: ax2 - head, y: ay + head }, to: { x: ax2, y: ay }, color: INK, width: 0.8 });
+  d.lines.push({
+    from: { x: ax2 - head, y: ay - head },
+    to: { x: ax2, y: ay },
+    color: INK,
+    width: 0.8,
+  });
+  d.lines.push({
+    from: { x: ax2 - head, y: ay + head },
+    to: { x: ax2, y: ay },
+    color: INK,
+    width: 0.8,
+  });
   return d;
 }
 

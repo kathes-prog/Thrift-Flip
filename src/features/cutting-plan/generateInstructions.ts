@@ -1,15 +1,15 @@
 import { FREESTYLE_CANVAS, getPattern } from '@/fixtures/patterns';
 import { pieceToDesign } from '@/geometry/transform';
 import type { FabricPiece, Project } from '@/model/types';
-import {
-  colorDiagram,
-  layoutDiagram,
-  polyBox,
-  type Diagram,
-  type Pt,
-} from './diagram';
+import { colorDiagram, layoutDiagram, polyBox, type Diagram, type Pt } from './diagram';
 import { len, sz } from './format';
-import { designBox, getStepLog, type CutRecord, type StepRecord, type StitchRecord } from './stepLog';
+import {
+  designBox,
+  getStepLog,
+  type CutRecord,
+  type StepRecord,
+  type StitchRecord,
+} from './stepLog';
 
 export interface InstructionStep {
   id: string;
@@ -73,7 +73,8 @@ export function countOriginalPieces(project: Project): number {
 // ---- cut text
 
 function endText(e: { edge: string; offset: number }): string {
-  if (e.edge === 'top') return `a point on the top edge ${len(e.offset)} in from the top-left corner`;
+  if (e.edge === 'top')
+    return `a point on the top edge ${len(e.offset)} in from the top-left corner`;
   if (e.edge === 'bottom')
     return `a point on the bottom edge ${len(e.offset)} in from the bottom-left corner`;
   if (e.edge === 'left')
@@ -240,8 +241,7 @@ export function generateInstructions(project: Project): InstructionStep[] {
   }
 
   // 3. Placement and assembly, per garment
-  const pattern =
-    project.mode?.kind === 'pattern' ? getPattern(project.mode.patternId) : undefined;
+  const pattern = project.mode?.kind === 'pattern' ? getPattern(project.mode.patternId) : undefined;
   const patternId =
     project.mode?.kind === 'pattern' ? String(project.mode.patternId).toLowerCase() : '';
   const garment = patternId.includes('tote')

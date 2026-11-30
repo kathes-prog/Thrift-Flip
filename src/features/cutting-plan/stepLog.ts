@@ -1,13 +1,6 @@
 import { pieceToDesign } from '@/geometry/transform';
 import type { FabricPiece } from '@/model/types';
-import {
-  cutDiagram,
-  polyBox,
-  stitchDiagram,
-  type Box,
-  type Diagram,
-  type Edge,
-} from './diagram';
+import { cutDiagram, polyBox, stitchDiagram, type Box, type Diagram, type Edge } from './diagram';
 
 type Pt = { x: number; y: number };
 
