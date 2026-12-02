@@ -1,10 +1,12 @@
-import { getPattern, TOTE_ID } from '@/fixtures/patterns';
+import { FREESTYLE_CANVAS, getPattern, TOTE_ID } from '@/fixtures/patterns';
+import { pieceToDesign } from '@/geometry/transform';
 import { pointInPolygon } from '@/geometry/hitTest';
 import type { FabricPiece, Project } from '@/model/types';
+import { colorDiagram, layoutDiagram, polyBox, type Diagram, type Pt } from './diagram';
+import { len, sz } from './format';
 import {
   designBox,
   getStepLog,
-  polyBox,
   type CutRecord,
   type StepRecord,
   type StitchRecord,
@@ -15,31 +17,8 @@ export interface InstructionStep {
   title: string;
   description: string;
   type: 'cut' | 'stitch' | 'color' | 'place';
-}
-
-// ---- measurements: inches rounded to the nearest 1/8, with cm in brackets
-
-function fraction(eighths: number): string {
-  const whole = Math.floor(eighths / 8);
-  let n = eighths % 8;
-  let d = 8;
-  while (n > 0 && n % 2 === 0) {
-    n /= 2;
-    d /= 2;
-  }
-  if (n === 0) return String(whole);
-  return whole > 0 ? `${whole} ${n}/${d}` : `${n}/${d}`;
-}
-
-/** "9 1/8 in (23.2 cm)" */
-function len(cm: number): string {
-  const eighths = Math.round((Math.max(0, cm) / 2.54) * 8);
-  return `${fraction(eighths)} in (${Math.max(0, cm).toFixed(1)} cm)`;
-}
-
-/** "9 1/8 in" */
-function sz(cm: number): string {
-  return `${fraction(Math.round((Math.max(0, cm) / 2.54) * 8))} in`;
+  /** A picture of this step, drawn from what the user did in the studio. */
+  diagram?: Diagram;
 }
 
 function pieceSize(piece: FabricPiece): string {
@@ -141,6 +120,7 @@ function cutStep(r: CutRecord, project: Project, n: number): InstructionStep {
     title,
     description: `${intro}${how}${result}`,
     type: 'cut',
+    diagram: r.diagram,
   };
 }
 
@@ -152,18 +132,27 @@ function stitchStep(r: StitchRecord, n: number): InstructionStep {
     return {
       id: `stitch-${n}`,
       title,
-      description: `Place ${r.firstName} and ${r.secondName} right sides together and sew them along the edges that meet where you drew the stitch line in the studio.`,
+      description: `Place ${r.firstName} (A) and ${r.secondName} (B) right sides together and sew them along the edges that meet where you drew the stitch line in the studio.`,
       type: 'stitch',
+      diagram: r.diagram,
     };
   }
   const vertical = r.orientation === 'vertical';
   const meet =
     r.overlap > 0
-      ? `so the ${r.firstEdge} of ${r.firstName} overlaps the ${r.secondEdge} of ${r.secondName} by ${len(r.overlap)}`
-      : `so the ${r.firstEdge} of ${r.firstName} touches the ${r.secondEdge} of ${r.secondName}`;
+      ? `so the ${r.firstEdge} of ${r.firstName} (A) overlaps the ${r.secondEdge} of ${r.secondName} (B) by ${len(r.overlap)}`
+      : `so the ${r.firstEdge} of ${r.firstName} (A) touches the ${r.secondEdge} of ${r.secondName} (B)`;
+  const where = (cm: number, level: string, offset: string) =>
+    cm < 0.05 ? level : `${len(cm)} ${offset}`;
+  const startA = vertical
+    ? where(r.firstStart, 'level with the top edge of A', 'down from the top edge of A')
+    : where(r.firstStart, 'level with the left edge of A', 'in from the left edge of A');
+  const startB = vertical
+    ? where(r.secondStart, 'level with the top edge of B', 'down from the top edge of B')
+    : where(r.secondStart, 'level with the left edge of B', 'in from the left edge of B');
   const seam = vertical
-    ? `Sew a straight vertical seam ${len(r.seamLength)} long, starting ${len(r.firstStart)} down from the top edge of ${r.firstName} (${len(r.secondStart)} down from the top edge of ${r.secondName})`
-    : `Sew a straight horizontal seam ${len(r.seamLength)} long, starting ${len(r.firstStart)} in from the left edge of ${r.firstName} (${len(r.secondStart)} in from the left edge of ${r.secondName})`;
+    ? `Sew a straight vertical seam ${len(r.seamLength)} long, starting ${startA} (${startB})`
+    : `Sew a straight horizontal seam ${len(r.seamLength)} long, starting ${startA} (${startB})`;
   const middle =
     r.overlap > 0 ? ', running down the middle of the overlap' : ', right along the joined edge';
   return {
@@ -171,20 +160,34 @@ function stitchStep(r: StitchRecord, n: number): InstructionStep {
     title,
     description: `Place the two pieces right sides together ${meet}. ${seam}${middle}. Press the seam open. You now have one joined piece.`,
     type: 'stitch',
+    diagram: r.diagram,
   };
 }
 
 // ---- placement text
 
-function placementLine(piece: FabricPiece, originX: number, guide: string): string {
+function placementLine(piece: FabricPiece, n: number, originX: number, guide: string): string {
   const box = designBox(piece);
-  if (!box) return `• ${piece.displayName}`;
+  if (!box) return `${n}. ${piece.displayName}`;
   const w = box.maxX - box.minX;
   const h = box.maxY - box.minY;
   const turned =
     Math.abs(piece.rotationDeg % 360) > 0.5 ? `rotated ${Math.round(piece.rotationDeg)}°, ` : '';
   const flipped = piece.flipped ? 'flipped over (mirrored), ' : '';
-  return `• ${piece.displayName} (${sz(w)} × ${sz(h)}): ${turned}${flipped}top-left corner ${len(box.minX - originX)} in from the left edge of the ${guide} and ${len(box.minY)} down from the top edge.`;
+  return `${n}. ${piece.displayName} (${sz(w)} × ${sz(h)}): ${turned}${flipped}top-left corner ${len(box.minX - originX)} in from the left edge of the ${guide} and ${len(box.minY)} down from the top edge.`;
+}
+
+function layoutPicture(
+  pieces: FabricPiece[],
+  region: { minX: number; maxX: number; minY: number; maxY: number },
+): Diagram {
+  return layoutDiagram({
+    region,
+    pieces: pieces.flatMap((p, i) => {
+      const poly = pieceToDesign(p) as Pt[] | undefined;
+      return poly && poly.length > 0 ? [{ poly, color: p.color, n: i + 1 }] : [];
+    }),
+  });
 }
 
 export function generateInstructions(project: Project): InstructionStep[] {
@@ -233,6 +236,7 @@ export function generateInstructions(project: Project): InstructionStep[] {
         title: `Recolor the ${piece.displayName}`,
         description: `Dye, paint or swap the fabric for the ${piece.displayName} (${pieceSize(piece)}) so it matches ${piece.color}, instead of its original ${source.shade}. Do this before sewing.`,
         type: 'color',
+        diagram: colorDiagram({ polygon: piece.polygon, from: source.shade, to: piece.color }),
       });
     }
   }
@@ -248,36 +252,55 @@ export function generateInstructions(project: Project): InstructionStep[] {
       : patternId.includes('skirt')
         ? 'skirt'
         : null;
-  const splitX = (pattern?.canvas.widthCm ?? 100) / 2;
+  const canvas = pattern?.canvas ?? FREESTYLE_CANVAS;
+  const splitX = canvas.widthCm / 2;
+
+  const sorted = [...canvasPieces].sort(
+    (a, b) => a.position.x - b.position.x || a.position.y - b.position.y,
+  );
+
+  const strapRegions =
+    pattern?.id === TOTE_ID
+      ? pattern.guideRegions.filter(({ id }) => id.startsWith('tote-strap-'))
+      : [];
+
+  const straps = sorted.filter(({ position }) =>
+    strapRegions.some(({ polygon }) => pointInPolygon(position, polygon)),
+  );
+
+  const panels = sorted.filter((piece) => !straps.includes(piece));
+  const byPosition = panels;
 
   if (pattern && garment) {
-    const sorted = [...canvasPieces].sort(
-      (a, b) => a.position.x - b.position.x || a.position.y - b.position.y,
-    );
-    const strapRegions =
-      pattern.id === TOTE_ID
-        ? pattern.guideRegions.filter(({ id }) => id.startsWith('tote-strap-'))
-        : [];
-    const straps = sorted.filter(({ position }) =>
-      strapRegions.some(({ polygon }) => pointInPolygon(position, polygon)),
-    );
-    const panels = sorted.filter((piece) => !straps.includes(piece));
     const front = panels.filter((p) => p.position.x < splitX);
     const back = panels.filter((p) => p.position.x >= splitX);
+
     if (front.length > 0) {
       steps.push({
         id: 'place-front',
         title: `Lay out the front of the ${garment}`,
-        description: `Place these on the FRONT guide, measuring from the guide's left edge and the top edge:\n${front.map((p) => placementLine(p, 0, 'front guide')).join('\n')}`,
+        description: `Place these on the FRONT guide, measuring from the guide's left edge and the top edge (the numbers match the picture):\n${front.map((p, i) => placementLine(p, i + 1, 0, 'front guide')).join('\n')}`,
         type: 'place',
+        diagram: layoutPicture(front, {
+          minX: 0,
+          maxX: splitX,
+          minY: 0,
+          maxY: canvas.heightCm,
+        }),
       });
     }
     if (back.length > 0) {
       steps.push({
         id: 'place-back',
         title: `Lay out the back of the ${garment}`,
-        description: `Place these on the BACK guide, measuring from the guide's left edge (${len(splitX)} from the left of the whole layout) and the top edge:\n${back.map((p) => placementLine(p, splitX, 'back guide')).join('\n')}`,
+        description: `Place these on the BACK guide, measuring from the guide's left edge (${len(splitX)} from the left of the whole layout) and the top edge (the numbers match the picture):\n${back.map((p, i) => placementLine(p, i + 1, splitX, 'back guide')).join('\n')}`,
         type: 'place',
+        diagram: layoutPicture(back, {
+          minX: splitX,
+          maxX: canvas.widthCm,
+          minY: 0,
+          maxY: canvas.heightCm,
+        }),
       });
     }
 
@@ -285,7 +308,7 @@ export function generateInstructions(project: Project): InstructionStep[] {
       steps.push({
         id: 'place-straps',
         title: 'Lay out the tote straps',
-        description: `Use the strap guides at the top of the layout. Measure from the layout's left edge and top edge:\n${straps.map((p) => placementLine(p, 0, 'layout')).join('\n')}`,
+        description: `Use the strap guides at the top of the layout. Measure from the layout's left edge and top edge:\n${straps.map((p, i) => placementLine(p, i + 1, 0, 'layout')).join('\n')}`,
         type: 'place',
       });
     }
@@ -303,14 +326,17 @@ export function generateInstructions(project: Project): InstructionStep[] {
       type: 'place',
     });
   } else if (canvasPieces.length > 0) {
-    const sorted = [...canvasPieces].sort(
-      (a, b) => a.position.x - b.position.x || a.position.y - b.position.y,
-    );
     steps.push({
       id: 'place-layout',
       title: 'Lay out your pieces',
-      description: `Arrange the pieces exactly as in the studio, measuring from the layout's left edge and top edge:\n${sorted.map((p) => placementLine(p, 0, 'layout')).join('\n')}`,
+      description: `Arrange the pieces exactly as in the studio, measuring from the layout's left edge and top edge (the numbers match the picture):\n${byPosition.map((p, i) => placementLine(p, i + 1, 0, 'layout')).join('\n')}`,
       type: 'place',
+      diagram: layoutPicture(byPosition, {
+        minX: 0,
+        maxX: canvas.widthCm,
+        minY: 0,
+        maxY: canvas.heightCm,
+      }),
     });
   }
 
