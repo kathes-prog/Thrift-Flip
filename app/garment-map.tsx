@@ -68,7 +68,18 @@ export default function GarmentMap() {
       kicker="Step 2/4 · your jeans"
       title="Garment map"
       highlight="garment"
-      footer={<Button label="Start designing →" onPress={() => router.push('/start')} />}
+      footer={
+        <>
+          {project.mode ? (
+            <Button label="Resume Studio" onPress={() => router.push('/studio')} />
+          ) : null}
+          <Button
+            label={project.mode ? 'Design options' : 'Start designing →'}
+            variant={project.mode ? 'secondary' : 'primary'}
+            onPress={() => router.push('/start')}
+          />
+        </>
+      }
     >
       {project.sources.length === 0 ? (
         <AppText color={colors.inkMuted}>

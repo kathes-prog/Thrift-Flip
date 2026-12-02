@@ -1,25 +1,21 @@
-/**
- * Owner: P3. Review the chosen design and save the project on the device.
- */
-import { AppText } from '@/components/AppText';
+import { router } from 'expo-router';
+
 import { Button } from '@/components/Button';
 import { Screen } from '@/components/Screen';
 import { useZineAlert } from '@/components/zine/ZineAlert';
 import { CuttingPlanSummary } from '@/features/cutting-plan/CuttingPlanSummary';
-import { saveProject } from '@/storage/projectStore';
 import { useProject } from '@/state/ProjectContext';
-import { colors } from '@/theme';
 
 export default function CuttingPlan() {
-  const { project } = useProject();
+  const { project, activeMetadata, saveActiveProject, flushProject } = useProject();
   const alert = useZineAlert();
+  const completed = activeMetadata?.status === 'completed';
 
-  async function save() {
+  function run(action: () => void) {
     try {
-      await saveProject(project);
-      alert('Saved', 'Your project is saved on this iPhone.');
-    } catch (e) {
-      alert('Not saved', String(e));
+      action();
+    } catch (error) {
+      alert('Project could not be saved', String(error));
     }
   }
 
@@ -30,14 +26,40 @@ export default function CuttingPlan() {
       highlight="plan"
       footer={
         <>
-          <Button label="Save to this iPhone" icon="save" onPress={save} />
-          <AppText variant="caption" color={colors.inkMuted}>
-            Saves the project and its photos on your phone.
-          </AppText>
+          <Button
+            label={completed ? 'Reopen project' : 'Mark project complete'}
+            onPress={() =>
+              run(() => {
+                saveActiveProject({ status: completed ? 'draft' : 'completed' });
+                router.dismissTo('/');
+              })
+            }
+          />
+          <Button
+            label="Back to Projects"
+            variant="secondary"
+            onPress={() =>
+              run(() => {
+                flushProject();
+                router.dismissTo('/');
+              })
+            }
+          />
         </>
       }
     >
       <CuttingPlanSummary project={project} />
+      <Button
+        label="Save on this device"
+        icon="save"
+        variant="secondary"
+        onPress={() =>
+          run(() => {
+            saveActiveProject();
+            alert('Saved', 'Your project is saved on this device.');
+          })
+        }
+      />
     </Screen>
   );
 }
