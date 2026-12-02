@@ -1,7 +1,8 @@
 /**
  * Owner: P1. Recovered panels, pockets and other pieces with counts,
  * dimensions and areas. Add garment / Add scrap are reachable from here.
- * Zine look: a big total, then each piece group as a torn strip of paper.
+ * Zine look: a big total, each source's header, then a swipeable carousel of
+ * piece cards (outline + measurements) instead of a long list of numbers.
  */
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -11,23 +12,14 @@ import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { Screen } from '@/components/Screen';
 import { TapeLabel } from '@/components/zine/Decor';
-import { TornPaper } from '@/components/zine/TornPaper';
+import { PieceCarousel } from '@/features/garment-map/PieceCarousel';
 import { MeasurementReview } from '@/intake/MeasurementReview';
-import type { FabricPiece, PieceCategory } from '@/model/types';
 import { formatArea } from '@/model/units';
 import { useProject } from '@/state/ProjectContext';
 import { canEditGarmentMeasurements } from '@/state/handlers/sources';
-import { colors, spacing, text, tiltAt } from '@/theme';
+import { colors, spacing, text } from '@/theme';
 
 const EDIT_UNAVAILABLE = 'Measurement editing is unavailable after design edits begin.';
-
-function pieceSize(piece: FabricPiece): string {
-  const xs = piece.polygon.map(({ x }) => x);
-  const ys = piece.polygon.map(({ y }) => y);
-  const width = Math.max(...xs) - Math.min(...xs);
-  const length = Math.max(...ys) - Math.min(...ys);
-  return `${Number(width.toFixed(1))} × ${Number(length.toFixed(1))} cm`;
-}
 
 export default function GarmentMap() {
   const { project, dispatch } = useProject();
@@ -36,6 +28,10 @@ export default function GarmentMap() {
   const garmentLimitReached = project.sources.some(
     (source) => source.type === 'additional-garment',
   );
+  const sourceNames =
+    project.sources.length > 1
+      ? new Map(project.sources.map((source) => [source.id, source.displayName]))
+      : undefined;
 
   if (editingSourceId !== null) {
     const source = project.sources.find(({ id }) => id === editingSourceId);
@@ -100,13 +96,6 @@ export default function GarmentMap() {
         const pieces = project.pieces.filter((piece) => piece.sourceId === source.id);
         const hasMeasurements = source.type === 'original-garment' && !!source.measurements;
         const canEdit = hasMeasurements && canEditGarmentMeasurements(source, pieces);
-        const groups = new Map<PieceCategory, FabricPiece[]>();
-        for (const piece of pieces) {
-          const group = groups.get(piece.category);
-          if (group) group.push(piece);
-          else groups.set(piece.category, [piece]);
-        }
-
         return (
           <View key={source.id} style={styles.source}>
             <View style={styles.sourceHead}>
@@ -135,30 +124,13 @@ export default function GarmentMap() {
                 ) : null}
               </>
             ) : null}
-            {[...groups].map(([category, group], i) => (
-              <TornPaper
-                key={category}
-                seed={i * 3}
-                tilt={tiltAt(i) * 0.6}
-                color={i % 4 === 2 ? colors.highlight : colors.surface}
-                style={[styles.strip, i % 2 ? styles.stripIndent : undefined]}
-              >
-                <AppText variant="bodyStrong">
-                  {`${String(group.length).padStart(2, '0')}× ${category.replace(/-/g, ' ')}`}
-                </AppText>
-                {group.map((piece) => (
-                  <View key={piece.id} style={styles.pieceRow}>
-                    <AppText variant="caption" style={styles.pieceName}>
-                      {piece.displayName} · {pieceSize(piece)}
-                    </AppText>
-                    <AppText variant="caption">{formatArea(piece.areaCm2)}</AppText>
-                  </View>
-                ))}
-              </TornPaper>
-            ))}
           </View>
         );
       })}
+
+      {project.pieces.length > 0 ? (
+        <PieceCarousel pieces={project.pieces} sourceNames={sourceNames} />
+      ) : null}
 
       <View style={styles.addRow}>
         <View style={styles.add}>
@@ -193,10 +165,6 @@ const styles = StyleSheet.create({
   sourceHead: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm },
   sourceName: { flexShrink: 1 },
   swatch: { width: 18, height: 18 },
-  strip: { gap: 2 },
-  stripIndent: { marginLeft: spacing.sm },
-  pieceRow: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm },
-  pieceName: { flex: 1 },
   addRow: { flexDirection: 'row', gap: spacing.sm },
   add: { flex: 1 },
 });
